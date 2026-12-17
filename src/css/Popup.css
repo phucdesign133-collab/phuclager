@@ -275,3 +275,23 @@
   border-color: var(--primary-dark-red, #c92a2a);
   box-shadow: 0 0 0 2px rgba(201, 42, 42, 0.1);
 }
+
+/* Cuộn mượt riêng cho popup khoản vay */
+.debt-popup-container {
+  min-height: 0;
+  max-height: 85dvh;
+}
+
+.debt-popup-form {
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+  touch-action: pan-y;
+  scrollbar-width: thin;
+}
+
+.debt-popup-form input {
+  flex-shrink: 0;
+}

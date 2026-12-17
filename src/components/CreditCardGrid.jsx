@@ -6,7 +6,6 @@ import { EditIcon, TrashIcon } from "./Icons";
 export default function CreditCardGrid({ selectedCard, rawData, onEdit, onDelete }) {
   const currentDate = getCurrentDateFormatted();
 
-  // Tính số ngày còn lại từ dueDate thay vì dùng daysLeft lưu cứng trong DB
   const calculateDaysLeft = (dueDate) => {
     if (!dueDate) return 0;
 
@@ -60,6 +59,12 @@ export default function CreditCardGrid({ selectedCard, rawData, onEdit, onDelete
   const statement = Number(rawData.statement || 0);
   const installment = Number(rawData.installment || 0);
 
+  const limit = Number(rawData.limit || 0);
+  const available = Number(rawData.available || 0);
+
+  const debt = limit - available;
+  const settlementFee = Math.max(0, Math.round(debt * 0.08));
+
   return (
     <div className="grid-container">
       <div className="grid-card-box">
@@ -109,24 +114,34 @@ export default function CreditCardGrid({ selectedCard, rawData, onEdit, onDelete
         <div className="grid-content-list">
           <div className="info-row">
             <span className="info-label">Hạn mức thẻ:</span>
-            <span className="info-value">{Number(rawData.limit || 0).toLocaleString("vi-VN")} đ</span>
+            <span className="info-value">{limit.toLocaleString("vi-VN")} đ</span>
           </div>
 
           <div className="info-row">
             <span className="info-label">Khả dụng thực tế:</span>
-            <span className="info-value" style={{ color: "#38a169", fontWeight: "600" }}>
-              {Number(rawData.available || 0).toLocaleString("vi-VN")} đ
+            <span
+              className="info-value"
+              style={{
+                color: available < 0 ? "#e53e3e" : "#38a169",
+                fontWeight: "600",
+              }}
+            >
+              {available.toLocaleString("vi-VN")} đ
             </span>
           </div>
 
           <div className="info-row">
             <span className="info-label">Dư nợ:</span>
             <span className="info-value" style={{ color: "#e53e3e", fontWeight: "600" }}>
-              {Number(rawData.debt || 0).toLocaleString("vi-VN")} đ
+              {debt.toLocaleString("vi-VN")} đ
             </span>
           </div>
 
-          {/* Chỉ hiện nhóm sao kê khi có sao kê */}
+          <div className="info-row">
+            <span className="info-label">Phí tất toán (8%):</span>
+            <span className="info-value text-red">{settlementFee.toLocaleString("vi-VN")} đ</span>
+          </div>
+
           {statement > 0 && (
             <>
               <div className="info-row">

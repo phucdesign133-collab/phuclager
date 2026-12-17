@@ -9,7 +9,6 @@ export default function TotalBalancePopup({ isOpen, onClose, onSave, currentDate
     tpKonto: "",
     vpKonto: "",
     grabKonto: "",
-    kassenfrisch: "",
     dasBargeld: "",
     eWallet: "",
     note: "",
@@ -32,10 +31,9 @@ export default function TotalBalancePopup({ isOpen, onClose, onSave, currentDate
       tpKonto: "",
       vpKonto: "",
       grabKonto: "",
-      kassenfrisch: "",
       dasBargeld: "",
       eWallet: "",
-      note: lastSavedData?.note || "",
+      note: "",
     });
   }, [currentDate, lastSavedData]);
 
@@ -61,7 +59,6 @@ export default function TotalBalancePopup({ isOpen, onClose, onSave, currentDate
       tpKonto: 479,
       vpKonto: 0,
       grabKonto: 330783,
-      kassenfrisch: 3736000,
       dasBargeld: 1771000,
       eWallet: 124007,
       note: "",
@@ -105,7 +102,6 @@ export default function TotalBalancePopup({ isOpen, onClose, onSave, currentDate
       tpKonto: "",
       vpKonto: "",
       grabKonto: "",
-      kassenfrisch: "",
       dasBargeld: "",
       eWallet: "",
       note: "",
@@ -121,7 +117,6 @@ export default function TotalBalancePopup({ isOpen, onClose, onSave, currentDate
         tpKonto: Number(lastSavedData.tpKonto || 0).toLocaleString("vi-VN"),
         vpKonto: Number(lastSavedData.vpKonto || 0).toLocaleString("vi-VN"),
         grabKonto: Number(lastSavedData.grabKonto || 0).toLocaleString("vi-VN"),
-        kassenfrisch: Number(lastSavedData.kassenfrisch || 0).toLocaleString("vi-VN"),
         dasBargeld: Number(lastSavedData.dasBargeld || 0).toLocaleString("vi-VN"),
         eWallet: Number(lastSavedData.eWallet || 0).toLocaleString("vi-VN"),
       }
@@ -131,7 +126,6 @@ export default function TotalBalancePopup({ isOpen, onClose, onSave, currentDate
         tpKonto: "479",
         vpKonto: "0",
         grabKonto: "330.783",
-        kassenfrisch: "3.736.000",
         dasBargeld: "1.771.000",
         eWallet: "124.007",
       };
@@ -173,53 +167,42 @@ export default function TotalBalancePopup({ isOpen, onClose, onSave, currentDate
             }}
           >
             <div className="form-group">
-              <label>1. Tài khoản Techcombank</label>
+              <label>Tài khoản Techcombank</label>
               <input type="text" name="techKonto" value={balanceData.techKonto} onChange={handleChange} placeholder={placeholders.techKonto} />
             </div>
 
             <div className="form-group">
-              <label>2. Tài khoản VIB</label>
+              <label>Tài khoản VIB</label>
               <input type="text" name="vibKonto" value={balanceData.vibKonto} onChange={handleChange} placeholder={placeholders.vibKonto} />
             </div>
 
             <div className="form-group">
-              <label>3. Tài khoản TPBank</label>
+              <label>Tài khoản TPBank</label>
               <input type="text" name="tpKonto" value={balanceData.tpKonto} onChange={handleChange} placeholder={placeholders.tpKonto} />
             </div>
 
             <div className="form-group">
-              <label>4. Tài khoản VPBank</label>
+              <label>Tài khoản Cake</label>
               <input type="text" name="vpKonto" value={balanceData.vpKonto} onChange={handleChange} placeholder={placeholders.vpKonto} />
             </div>
 
             <div className="form-group">
-              <label>5. Ví Grab</label>
+              <label>Ví Taxi</label>
               <input type="text" name="grabKonto" value={balanceData.grabKonto} onChange={handleChange} placeholder={placeholders.grabKonto} />
             </div>
 
             <div className="form-group">
-              <label>6. Tiền đẹp (mới tinh vừa in ra)</label>
-              <input
-                type="text"
-                name="kassenfrisch"
-                value={balanceData.kassenfrisch}
-                onChange={handleChange}
-                placeholder={placeholders.kassenfrisch}
-              />
-            </div>
-
-            <div className="form-group">
-              <label>7. Tiền mặt</label>
+              <label>Tiền mặt</label>
               <input type="text" name="dasBargeld" value={balanceData.dasBargeld} onChange={handleChange} placeholder={placeholders.dasBargeld} />
             </div>
 
             <div className="form-group">
-              <label>8. Ví ETC</label>
+              <label>Ví ETC</label>
               <input type="text" name="eWallet" value={balanceData.eWallet} onChange={handleChange} placeholder={placeholders.eWallet} />
             </div>
 
             <div className="form-group">
-              <label>9. Ghi chú</label>
+              <label>Ghi chú</label>
               <textarea name="note" value={balanceData.note} onChange={handleChange} placeholder="Nhập ghi chú (nếu có)..." rows="3" />
             </div>
           </div>

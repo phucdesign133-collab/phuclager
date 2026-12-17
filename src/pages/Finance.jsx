@@ -1,4 +1,3 @@
-// src\pages\Finance.jsx
 import React, { useState, useEffect } from "react";
 import "../css/Tab.css";
 import { supabase } from "../components/utils/supabaseClient";
@@ -45,6 +44,7 @@ const getCurrentDateFormatted = () => {
   const { day, month, year } = getVietnamDateParts();
   const dd = String(day).padStart(2, "0");
   const mm = String(month).padStart(2, "0");
+
   return `${dd}/${mm}/${year}`;
 };
 
@@ -88,12 +88,14 @@ const keepLatestRecords = (data) => {
     .slice(-MAX_DAILY_RECORDS);
 };
 
-export default function Finance({ selectedFilter, isPopupOpen, setIsPopupOpen, addCardTrigger, addReceivablePayableTrigger }) {
+export default function Finance({ selectedFilter, isPopupOpen, setIsPopupOpen, addCardTrigger, addReceivablePayableTrigger, addDebtTrigger }) {
   const [activeCreditCard, setActiveCreditCard] = useState(null);
   const [activeReceivablePayable, setActiveReceivablePayable] = useState(null);
+  const [activeDebt, setActiveDebt] = useState(null);
+
   const [selectedDate, setSelectedDate] = useState(getCurrentDateFormatted());
 
-  // States lưu dữ liệu
+  // States lưu dữ liệu.
   const [dailyData, setDailyData] = useState([]);
   const [creditCardData, setCreditCardData] = useState({});
   const [totalBalanceData, setTotalBalanceData] = useState([]);
@@ -104,7 +106,7 @@ export default function Finance({ selectedFilter, isPopupOpen, setIsPopupOpen, a
   // Tổng công nợ - module riêng.
   const [receivablePayableData, setReceivablePayableData] = useState([]);
 
-  // Hàm lưu dữ liệu lên Supabase.
+  // Hàm lưu dữ liệu lên Supabase cho các module hiện tại.
   const syncToSupabase = async (id, content) => {
     try {
       const { error } = await supabase.from("finance_tables").upsert({ id, content });
@@ -139,7 +141,7 @@ export default function Finance({ selectedFilter, isPopupOpen, setIsPopupOpen, a
         setDailyData(daily);
         setCreditCardData(cards);
         setTotalBalanceData(balances);
-        setDebtData(debts);
+        setDebtData(Array.isArray(debts) ? debts : []);
         setReceivablePayableData(Array.isArray(receivablePayables) ? receivablePayables : []);
 
         if (Array.isArray(dailyRaw) && dailyRaw.length !== daily.length) {
@@ -235,14 +237,70 @@ export default function Finance({ selectedFilter, isPopupOpen, setIsPopupOpen, a
     syncToSupabase("credit_card_data", updatedCards);
   };
 
-  // Thêm khoản Dư nợ mới.
-  // Dư nợ hoàn toàn độc lập với Tổng công nợ.
-  const handleAddDebtData = (creditor, newDebtItem) => {
-    const updatedDebtData = [newDebtItem, ...debtData];
+  // Thêm / sửa khoản Dư nợ.
+  const handleSaveDebt = async (newDebtItem) => {
+    const currentData = Array.isArray(debtData) ? debtData : [];
 
-    setDebtData(updatedDebtData);
+    let updatedData;
 
-    syncToSupabase("debt_data", updatedDebtData);
+    if (activeDebt) {
+      updatedData = currentData.map((item) => (String(item.id) === String(activeDebt.id) ? newDebtItem : item));
+    } else {
+      updatedData = [newDebtItem, ...currentData];
+    }
+
+    try {
+      const { error } = await supabase.from("finance_tables").upsert({
+        id: "debt_data",
+        content: updatedData,
+      });
+
+      if (error) throw error;
+
+      setDebtData(updatedData);
+      setActiveDebt(null);
+      setIsPopupOpen(false);
+    } catch (err) {
+      console.error("Lỗi lưu dữ liệu Dư nợ:", err);
+      alert("Không thể lưu khoản nợ. Anh kiểm tra kết nối rồi thử lại nhé.");
+      throw err;
+    }
+  };
+
+  // Xóa khoản Dư nợ theo ID.
+  const handleDeleteDebt = async (id) => {
+    if (id === undefined || id === null) {
+      console.warn("Không thể xóa khoản nợ vì thiếu ID.");
+      return;
+    }
+
+    const currentData = Array.isArray(debtData) ? debtData : [];
+
+    const updatedData = currentData.filter((item) => String(item.id) !== String(id));
+
+    if (updatedData.length === currentData.length) {
+      console.warn("Không tìm thấy khoản nợ có ID:", id);
+      return;
+    }
+
+    try {
+      const { error } = await supabase.from("finance_tables").upsert({
+        id: "debt_data",
+        content: updatedData,
+      });
+
+      if (error) throw error;
+
+      setDebtData(updatedData);
+
+      if (activeDebt && String(activeDebt.id) === String(id)) {
+        setActiveDebt(null);
+        setIsPopupOpen(false);
+      }
+    } catch (err) {
+      console.error("Lỗi xóa dữ liệu Dư nợ:", err);
+      alert("Không thể xóa khoản nợ. Anh kiểm tra kết nối rồi thử lại nhé.");
+    }
   };
 
   // Header Cập nhật → thêm thẻ mới.
@@ -254,7 +312,7 @@ export default function Finance({ selectedFilter, isPopupOpen, setIsPopupOpen, a
     setIsPopupOpen(true);
   }, [addCardTrigger, selectedFilter, setIsPopupOpen]);
 
-  // Header Cập nhật → thêm tổng công nợ mới.
+  // Header Cập nhật → thêm Tổng công nợ mới.
   useEffect(() => {
     if (!addReceivablePayableTrigger) return;
     if (selectedFilter !== "tong-cong-no") return;
@@ -262,6 +320,15 @@ export default function Finance({ selectedFilter, isPopupOpen, setIsPopupOpen, a
     setActiveReceivablePayable(null);
     setIsPopupOpen(true);
   }, [addReceivablePayableTrigger, selectedFilter, setIsPopupOpen]);
+
+  // Header Cập nhật → thêm Dư nợ mới.
+  useEffect(() => {
+    if (!addDebtTrigger) return;
+    if (selectedFilter !== "tong-du-no") return;
+
+    setActiveDebt(null);
+    setIsPopupOpen(true);
+  }, [addDebtTrigger, selectedFilter, setIsPopupOpen]);
 
   // Thêm / sửa Tổng số dư.
   const handleSaveTotalBalance = (newData) => {
@@ -310,7 +377,6 @@ export default function Finance({ selectedFilter, isPopupOpen, setIsPopupOpen, a
   };
 
   // Thêm / sửa Tổng công nợ.
-  // Đây là module riêng với Dư nợ.
   const handleSaveReceivablePayable = (newData) => {
     const currentData = Array.isArray(receivablePayableData) ? receivablePayableData : [];
 
@@ -358,7 +424,6 @@ export default function Finance({ selectedFilter, isPopupOpen, setIsPopupOpen, a
             onClose={() => setIsPopupOpen(false)}
             onSave={(newData) => {
               const income = Number(newData.income || 0);
-
               const expense = Number(newData.expense || 0);
 
               const existingIndex = dailyData.findIndex((item) => item.date === newData.date);
@@ -393,7 +458,6 @@ export default function Finance({ selectedFilter, isPopupOpen, setIsPopupOpen, a
 
               if (existingIndex >= 0) {
                 updatedDaily = [...dailyData];
-
                 updatedDaily[existingIndex] = updatedRecord;
               } else {
                 updatedDaily = [...dailyData, updatedRecord];
@@ -419,7 +483,6 @@ export default function Finance({ selectedFilter, isPopupOpen, setIsPopupOpen, a
             data={receivablePayableData}
             onEdit={(item) => {
               setActiveReceivablePayable(item);
-
               setIsPopupOpen(true);
             }}
             onDelete={handleDeleteReceivablePayable}
@@ -429,7 +492,6 @@ export default function Finance({ selectedFilter, isPopupOpen, setIsPopupOpen, a
             isOpen={isPopupOpen}
             onClose={() => {
               setActiveReceivablePayable(null);
-
               setIsPopupOpen(false);
             }}
             onSave={handleSaveReceivablePayable}
@@ -441,9 +503,24 @@ export default function Finance({ selectedFilter, isPopupOpen, setIsPopupOpen, a
 
       {selectedFilter === "tong-du-no" && (
         <>
-          <DebtGrid rawData={debtData} />
+          <DebtGrid
+            rawData={debtData}
+            onEdit={(item) => {
+              setActiveDebt(item);
+              setIsPopupOpen(true);
+            }}
+            onDelete={handleDeleteDebt}
+          />
 
-          <DebtPopup isOpen={isPopupOpen} onClose={() => setIsPopupOpen(false)} onAddDebt={handleAddDebtData} />
+          <DebtPopup
+            isOpen={isPopupOpen}
+            onClose={() => {
+              setActiveDebt(null);
+              setIsPopupOpen(false);
+            }}
+            onSave={handleSaveDebt}
+            editingDebt={activeDebt}
+          />
         </>
       )}
 
@@ -464,9 +541,7 @@ export default function Finance({ selectedFilter, isPopupOpen, setIsPopupOpen, a
                 delete updatedCards[cardId];
 
                 setCreditCardData(updatedCards);
-
                 setActiveCreditCard(null);
-
                 setIsPopupOpen(false);
 
                 syncToSupabase("credit_card_data", updatedCards);

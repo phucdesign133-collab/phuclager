@@ -13,8 +13,8 @@
   display: grid;
   grid-template-columns: 1fr 1fr 1fr;
   align-items: center;
-  background: #ffffff;
-  border-bottom: 1px solid #e5e7eb;
+  background: #d9534f;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.15);
   box-sizing: border-box;
 }
 
@@ -30,15 +30,18 @@
   border: none;
   background: transparent;
   cursor: pointer;
-  font-size: 28px;
-  color: #333;
+  font-size: 30px;
+  font-weight: 300;
+  color: #ffffff;
+  transform: translateX(-8px);
+  transition: opacity 0.2s ease;
 }
 
 .dashboard-header-title {
   text-align: center;
   font-size: 18px;
   font-weight: 700;
-  color: #222;
+  color: #ffffff;
 }
 
 .dashboard-content {
@@ -243,7 +246,7 @@
 }
 
 .dashboard-summary-negative {
-  color: #d9534f;
+  color: #d9534f;font-weight: 700;
 }
 
 @media (max-width: 480px) {

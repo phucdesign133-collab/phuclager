@@ -2,40 +2,36 @@ import React, { useState, useEffect } from 'react';
 import '../../css/Popup.css';
 
 export default function DailyIncomeExpensePopup({ isOpen, onClose, currentDate, onSave, lastSavedData }) {
-  if (!isOpen) return null;
-
   const [activeTab, setActiveTab] = useState('income');
 
   const [incomeValues, setIncomeValues] = useState({
-    '1. Chạy show': '',
-    '2. Chạy taxi': '',
-    '3. Việc ngoài': '',
-    '4. Bonus taxi': '',
-    '5. Streak': '',
-    '6. Tips': '',
+    'Chạy show': '',
+    'Chạy taxi': '',
+    'Việc ngoài': '',
+    'Bonus taxi': '',
+    'Tips': '',
     'Ghi chú': ''
   });
 
   const [expenseValues, setExpenseValues] = useState({
-    '1. Ăn uống': '',
-    '2. Đậu sạc': '',
-    '3. Đậu gửi': '',
-    '4. Rửa': '',
-    '5. Phát sinh': '',
-    '6. Nhập hàng': '',
+    'Ăn uống': '',
+    'Đậu sạc': '',
+    'Đậu gửi': '',
+    'Rửa': '',
+    'Phát sinh': '',
     'Ghi chú': ''
   });
+
+  const cleanKey = (k) => String(k).replace(/^\d+\.\s*/, '').trim();
 
   // Hàm tính toán biểu thức an toàn giữ nguyên vẹn từng đồng (không làm tròn mất số lẻ)
   const evaluateExpression = (inputStr) => {
     if (!inputStr) return '';
     const str = String(inputStr).trim();
-    
-    // Nếu chứa toán tử, tiến hành tính toán biểu thức
+
     if (/[+\-*/]/.test(str)) {
-      if (/^[0-9+\-*/\.\s]+$/.test(str)) {
+      if (/^[0-9+\-*/.\s]+$/.test(str)) {
         try {
-          // Chuẩn hóa dấu chấm phân cách hàng nghìn trước khi tính toán
           const sanitizedStr = str.replace(/\./g, '');
           // eslint-disable-next-line no-new-func
           const result = Function(`'use strict'; return (${sanitizedStr})`)();
@@ -47,8 +43,7 @@ export default function DailyIncomeExpensePopup({ isOpen, onClose, currentDate, 
         }
       }
     }
-    
-    // Nếu là số thuần túy, loại bỏ dấu chấm phân cách hàng nghìn để lấy đúng số thực tế
+
     const cleanNum = String(str).replace(/\./g, '').replace(',', '.');
     const num = parseFloat(cleanNum);
     return !isNaN(num) ? num : str;
@@ -78,61 +73,47 @@ export default function DailyIncomeExpensePopup({ isOpen, onClose, currentDate, 
   useEffect(() => {
     const isCurrentDateData = lastSavedData && lastSavedData.date === currentDate;
 
-    const formatSavedObj = (obj) => {
-      const formatted = {};
-      if (obj) {
-        Object.keys(obj).forEach(k => {
-          if (k === '7. Ghi chú') return;
-          if (k === 'Ghi chú') {
-            formatted[k] = obj[k] || '';
-          } else {
-            // Khi load lại dữ liệu cũ trong ngày, nếu lưu số gốc thì format lại chuẩn hiển thị có dấu chấm
-            formatted[k] = obj[k] !== '' && obj[k] !== undefined ? Number(obj[k]).toLocaleString('vi-VN') : '';
-          }
-        });
-      }
-      return formatted;
+    const formatSavedObj = (baseObj, savedObj) => {
+      const result = { ...baseObj };
+      if (!isCurrentDateData || !savedObj) return result;
+
+      Object.keys(savedObj).forEach((rawKey) => {
+        const key = cleanKey(rawKey);
+        if (!(key in result)) return;
+
+        const val = savedObj[rawKey];
+        if (key === 'Ghi chú') {
+          result[key] = val || '';
+        } else if (val !== '' && val !== undefined && val !== null) {
+          result[key] = Number(val).toLocaleString('vi-VN');
+        }
+      });
+
+      return result;
     };
 
-    setIncomeValues({
-      '1. Chạy show': '',
-      '2. Chạy taxi': '',
-      '3. Việc ngoài': '',
-      '4. Bonus taxi': '',
-      '5. Streak': '',
-      '6. Tips': '',
-      'Ghi chú': '',
-      ...(isCurrentDateData && lastSavedData?.incomeDetails ? formatSavedObj(lastSavedData.incomeDetails) : {})
-    });
-
-    setExpenseValues({
-      '1. Ăn uống': '',
-      '2. Đậu sạc': '',
-      '3. Đậu gửi': '',
-      '4. Rửa': '',
-      '5. Phát sinh': '',
-      '6. Nhập hàng': '',
-      'Ghi chú': '',
-      ...(isCurrentDateData && lastSavedData?.expenseDetails ? formatSavedObj(lastSavedData.expenseDetails) : {})
-    });
+    setIncomeValues((prev) => formatSavedObj(prev, lastSavedData?.incomeDetails));
+    setExpenseValues((prev) => formatSavedObj(prev, lastSavedData?.expenseDetails));
   }, [currentDate, lastSavedData]);
+
+  if (!isOpen) return null;
 
   const handleIncomeChange = (key, value) => {
     if (key === 'Ghi chú') {
-      setIncomeValues(prev => ({ ...prev, [key]: value }));
+      setIncomeValues((prev) => ({ ...prev, [key]: value }));
       return;
     }
     const formatted = formatCurrencyInput(value);
-    setIncomeValues(prev => ({ ...prev, [key]: formatted }));
+    setIncomeValues((prev) => ({ ...prev, [key]: formatted }));
   };
 
   const handleExpenseChange = (key, value) => {
     if (key === 'Ghi chú') {
-      setExpenseValues(prev => ({ ...prev, [key]: value }));
+      setExpenseValues((prev) => ({ ...prev, [key]: value }));
       return;
     }
     const formatted = formatCurrencyInput(value);
-    setExpenseValues(prev => ({ ...prev, [key]: formatted }));
+    setExpenseValues((prev) => ({ ...prev, [key]: formatted }));
   };
 
   const handleBlurField = (key, type) => {
@@ -142,24 +123,23 @@ export default function DailyIncomeExpensePopup({ isOpen, onClose, currentDate, 
 
     const evaluated = evaluateExpression(currentVal);
     const formatted = typeof evaluated === 'number' ? evaluated.toLocaleString('vi-VN') : evaluated;
-    
-    setter(prev => ({ ...prev, [key]: formatted }));
+
+    setter((prev) => ({ ...prev, [key]: formatted }));
   };
 
   const handleFormSubmit = () => {
     const finalIncomeDetails = {};
-    Object.keys(incomeValues).forEach(k => {
+    Object.keys(incomeValues).forEach((k) => {
       if (k === 'Ghi chú') {
         finalIncomeDetails[k] = incomeValues[k];
       } else {
         const evaluated = evaluateExpression(incomeValues[k]);
-        // Lưu thẳng giá trị số nguyên vẹn xuống, không bị cắt xén hay chia nhỏ
         finalIncomeDetails[k] = evaluated !== '' ? Number(evaluated) || 0 : '';
       }
     });
 
     const finalExpenseDetails = {};
-    Object.keys(expenseValues).forEach(k => {
+    Object.keys(expenseValues).forEach((k) => {
       if (k === 'Ghi chú') {
         finalExpenseDetails[k] = expenseValues[k];
       } else {
@@ -169,11 +149,11 @@ export default function DailyIncomeExpensePopup({ isOpen, onClose, currentDate, 
     });
 
     const totalIncome = Object.keys(finalIncomeDetails)
-      .filter(k => k !== 'Ghi chú')
+      .filter((k) => k !== 'Ghi chú')
       .reduce((sum, k) => sum + (parseFloat(finalIncomeDetails[k]) || 0), 0);
 
     const totalExpense = Object.keys(finalExpenseDetails)
-      .filter(k => k !== 'Ghi chú')
+      .filter((k) => k !== 'Ghi chú')
       .reduce((sum, k) => sum + (parseFloat(finalExpenseDetails[k]) || 0), 0);
 
     if (onSave) {
@@ -197,14 +177,14 @@ export default function DailyIncomeExpensePopup({ isOpen, onClose, currentDate, 
         </div>
 
         <div className="popup-tabs">
-          <button 
+          <button
             className={`tab-btn ${activeTab === 'income' ? 'active' : ''}`}
             onClick={() => setActiveTab('income')}
             type="button"
           >
             Thu nhập
           </button>
-          <button 
+          <button
             className={`tab-btn ${activeTab === 'expense' ? 'active' : ''}`}
             onClick={() => setActiveTab('expense')}
             type="button"
@@ -219,14 +199,21 @@ export default function DailyIncomeExpensePopup({ isOpen, onClose, currentDate, 
               {Object.keys(incomeValues).map((key) => {
                 const isNote = key === 'Ghi chú';
                 const oldVal = lastSavedData?.incomeDetails?.[key];
-                const placeholderText = (oldVal !== undefined && oldVal !== '') ? (isNote ? oldVal : Number(oldVal).toLocaleString('vi-VN')) : (isNote ? "Nhập ghi chú..." : "0");
+                const placeholderText =
+                  oldVal !== undefined && oldVal !== ''
+                    ? isNote
+                      ? oldVal
+                      : Number(oldVal).toLocaleString('vi-VN')
+                    : isNote
+                      ? 'Nhập ghi chú...'
+                      : '0';
 
                 return (
                   <div className="form-group" key={key}>
                     <label>{key}</label>
-                    <input 
-                      type="text" 
-                      value={incomeValues[key]} 
+                    <input
+                      type="text"
+                      value={incomeValues[key]}
                       placeholder={placeholderText}
                       onChange={(e) => handleIncomeChange(key, e.target.value)}
                       onBlur={() => handleBlurField(key, 'income')}
@@ -240,14 +227,21 @@ export default function DailyIncomeExpensePopup({ isOpen, onClose, currentDate, 
               {Object.keys(expenseValues).map((key) => {
                 const isNote = key === 'Ghi chú';
                 const oldVal = lastSavedData?.expenseDetails?.[key];
-                const placeholderText = (oldVal !== undefined && oldVal !== '') ? (isNote ? oldVal : Number(oldVal).toLocaleString('vi-VN')) : (isNote ? "Nhập ghi chú..." : "0");
+                const placeholderText =
+                  oldVal !== undefined && oldVal !== ''
+                    ? isNote
+                      ? oldVal
+                      : Number(oldVal).toLocaleString('vi-VN')
+                    : isNote
+                      ? 'Nhập ghi chú...'
+                      : '0';
 
                 return (
                   <div className="form-group" key={key}>
                     <label>{key}</label>
-                    <input 
-                      type="text" 
-                      value={expenseValues[key]} 
+                    <input
+                      type="text"
+                      value={expenseValues[key]}
                       placeholder={placeholderText}
                       onChange={(e) => handleExpenseChange(key, e.target.value)}
                       onBlur={() => handleBlurField(key, 'expense')}

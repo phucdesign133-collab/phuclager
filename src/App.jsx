@@ -1,21 +1,27 @@
-// src\App.jsx
 import { Routes, Route, useLocation, Navigate } from "react-router-dom";
 import React, { useEffect, useState } from "react";
 import { dropdownData } from "./datas/dropdownData";
 import { supabase } from "./components/utils/supabaseClient";
 import "./App.css";
 
-// Components
 import Header from "./components/Header";
 import Footer from "./components/Footer";
 import CalculatorLogin from "./components/CalculatorLogin";
 import MoreHubIcon from "./components/MoreHubIcon";
 import InventoryGroup from "./components/InventoryGroup";
 
-// Pages
 import Finance from "./pages/Finance";
 import Goal from "./pages/Goal";
 import Dashboard from "./pages/Dashboard";
+
+const getDateValue = (dateString) => {
+  if (!dateString) return 0;
+
+  const [day, month, year] = String(dateString).split("/").map(Number);
+  if (!day || !month || !year) return 0;
+
+  return new Date(year, month - 1, day).getTime();
+};
 
 const ScrollToTop = () => {
   const { pathname } = useLocation();
@@ -30,12 +36,10 @@ const ScrollToTop = () => {
 function App() {
   const location = useLocation();
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [latestTotalAssets, setLatestTotalAssets] = useState(0);
 
   const getCurrentTab = () => {
-    const path = location.pathname;
-
-    if (path.includes("/goal")) return "goal";
-
+    if (location.pathname.includes("/goal")) return "goal";
     return "finance";
   };
 
@@ -50,9 +54,48 @@ function App() {
 
   const [isPopupOpen, setIsPopupOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
+
   const [addCardTrigger, setAddCardTrigger] = useState(0);
   const [addReceivablePayableTrigger, setAddReceivablePayableTrigger] = useState(0);
+  const [addDebtTrigger, setAddDebtTrigger] = useState(0);
 
+  // Đọc tổng tài sản mới nhất từ finance_tables.
+  useEffect(() => {
+    let isMounted = true;
+
+    const fetchLatestTotalAssets = async () => {
+      try {
+        const { data, error } = await supabase.from("finance_tables").select("content").eq("id", "total_balance_data").maybeSingle();
+
+        if (error) throw error;
+
+        const records = Array.isArray(data?.content) ? data.content : [];
+
+        const latestRecord = [...records].filter((item) => item?.date).sort((a, b) => getDateValue(b.date) - getDateValue(a.date))[0];
+
+        if (isMounted) {
+          setLatestTotalAssets(Number(latestRecord?.summe) || 0);
+        }
+      } catch (error) {
+        console.error("Lỗi tải tổng tài sản cho mục tiêu:", error);
+      }
+    };
+
+    fetchLatestTotalAssets();
+
+    const handleFinanceChange = () => {
+      fetchLatestTotalAssets();
+    };
+
+    window.addEventListener("supabase-data-changed", handleFinanceChange);
+
+    return () => {
+      isMounted = false;
+      window.removeEventListener("supabase-data-changed", handleFinanceChange);
+    };
+  }, []);
+
+  // Phát hiện thay đổi dữ liệu từ Supabase.
   useEffect(() => {
     const channel = supabase
       .channel("global-db-changes")
@@ -93,6 +136,7 @@ function App() {
     if (window.location.search.includes("fbclid")) {
       const url = new URL(window.location.href);
       url.searchParams.delete("fbclid");
+
       window.history.replaceState({}, document.title, url.pathname + url.search + url.hash);
     }
   }, []);
@@ -103,8 +147,13 @@ function App() {
       return;
     }
 
-    if (currentTab === "finance" && (selectedValue === "tong-cong-no" || selectedValue === "tong-du-no")) {
+    if (currentTab === "finance" && selectedValue === "tong-cong-no") {
       setAddReceivablePayableTrigger((prev) => prev + 1);
+      return;
+    }
+
+    if (currentTab === "finance" && selectedValue === "tong-du-no") {
+      setAddDebtTrigger((prev) => prev + 1);
       return;
     }
 
@@ -143,16 +192,20 @@ function App() {
                 setIsPopupOpen={setIsPopupOpen}
                 addCardTrigger={addCardTrigger}
                 addReceivablePayableTrigger={addReceivablePayableTrigger}
+                addDebtTrigger={addDebtTrigger}
               />
             }
           />
 
-          <Route path="/goal" element={<Goal selectedFilter={selectedValue} isPopupOpen={isPopupOpen} setIsPopupOpen={setIsPopupOpen} />} />
+          <Route
+            path="/goal"
+            element={
+              <Goal selectedFilter={selectedValue} isPopupOpen={isPopupOpen} setIsPopupOpen={setIsPopupOpen} latestTotalAssets={latestTotalAssets} />
+            }
+          />
 
           <Route path="/more" element={<MoreHubIcon />} />
-
           <Route path="/more/dashboard" element={<Dashboard />} />
-
           <Route path="/more/:groupSlug" element={<InventoryGroup />} />
         </Routes>
       </div>

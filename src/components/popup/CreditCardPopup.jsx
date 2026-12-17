@@ -5,19 +5,22 @@ import { supabase } from "../utils/supabaseClient";
 export default function CreditCardPopup({ isOpen, onClose, onSave, currentDate, selectedCard, lastSavedData }) {
   const formatNumber = (val) => {
     if (val === "" || val === null || val === undefined) return "";
+
     const num = Number(String(val).replace(/\./g, ""));
+
     if (isNaN(num)) return val;
+
     return num.toLocaleString("vi-VN");
   };
 
   const parseNumber = (val) => {
-    if (!val) return 0;
+    if (val === "" || val === null || val === undefined) return 0;
+
     return Number(String(val).replace(/\./g, "")) || 0;
   };
 
   const [cardName, setCardName] = useState("");
   const [limit, setLimit] = useState("");
-  const [usage, setUsage] = useState("");
   const [available, setAvailable] = useState("");
   const [statement, setStatement] = useState("");
   const [dueDate, setDueDate] = useState("");
@@ -26,6 +29,7 @@ export default function CreditCardPopup({ isOpen, onClose, onSave, currentDate, 
   const [statementStatus, setStatementStatus] = useState("CHƯA XONG");
   const [debt, setDebt] = useState(0);
   const [fee, setFee] = useState(0);
+  const [settlementFee, setSettlementFee] = useState(0);
   const [daysLeft, setDaysLeft] = useState(0);
   const [withdrawal, setWithdrawal] = useState(0);
   const [withdrawalFee, setWithdrawalFee] = useState(0);
@@ -68,7 +72,6 @@ export default function CreditCardPopup({ isOpen, onClose, onSave, currentDate, 
   useEffect(() => {
     setCardName(lastSavedData?.name || "");
     setLimit("");
-    setUsage("");
     setAvailable("");
     setStatement("");
     setDueDate(lastSavedData?.dueDate || "");
@@ -77,11 +80,14 @@ export default function CreditCardPopup({ isOpen, onClose, onSave, currentDate, 
   }, [lastSavedData, selectedCard, isOpen]);
 
   useEffect(() => {
-    const activeLimit = parseNumber(limit) > 0 ? parseNumber(limit) : parseNumber(lastSavedData?.limit);
-    const activeAvailable = parseNumber(available) > 0 ? parseNumber(available) : parseNumber(lastSavedData?.available);
+    const activeLimit = limit !== "" ? parseNumber(limit) : parseNumber(lastSavedData?.limit);
 
-    const calcDebt = Math.max(0, activeLimit - activeAvailable);
+    const activeAvailable = available !== "" ? parseNumber(available) : parseNumber(lastSavedData?.available);
+
+    const calcDebt = activeLimit - activeAvailable;
+
     setDebt(calcDebt);
+    setSettlementFee(Math.max(0, Math.round(calcDebt * 0.08)));
 
     const numStatement = statement === "" ? parseNumber(lastSavedData?.statement) : parseNumber(statement);
 
@@ -107,22 +113,26 @@ export default function CreditCardPopup({ isOpen, onClose, onSave, currentDate, 
       setDaysLeft(0);
     }
 
-    const rawWithdrawal = activeAvailable > 0 ? activeAvailable : parseNumber(lastSavedData?.available);
-    const roundedThousand = Math.floor(rawWithdrawal / 100000) * 100000;
+    const roundedThousand = Math.floor(Math.max(0, activeAvailable) / 100000) * 100000;
 
     setWithdrawal(roundedThousand);
 
     const calcWithFee = Math.max(Math.round(roundedThousand * 0.018), 50000);
+
     setWithdrawalFee(roundedThousand > 0 ? calcWithFee : 0);
   }, [limit, available, statement, dueDate, lastSavedData]);
 
-  const handleFormattedChange = (setter) => (e) => {
-    const rawVal = e.target.value.replace(/\./g, "");
+  const handleFormattedChange =
+    (setter, allowNegative = false) =>
+    (e) => {
+      const rawVal = e.target.value.replace(/\./g, "");
 
-    if (rawVal === "" || !isNaN(rawVal)) {
-      setter(rawVal === "" ? "" : formatNumber(rawVal));
-    }
-  };
+      const validValue = allowNegative ? /^-?\d*$/.test(rawVal) : /^\d*$/.test(rawVal);
+
+      if (validValue) {
+        setter(rawVal === "" ? "" : formatNumber(rawVal));
+      }
+    };
 
   const createCardId = (name, allCardsData) => {
     const baseId = String(name)
@@ -160,26 +170,42 @@ export default function CreditCardPopup({ isOpen, onClose, onSave, currentDate, 
     setLoading(true);
 
     const isStatementCleared = statement !== "" && parseNumber(statement) === 0;
+
     const savedStatement = isStatementCleared ? 0 : parseNumber(statement) > 0 ? parseNumber(statement) : parseNumber(lastSavedData?.statement);
+
     const savedDueDate = isStatementCleared ? "" : dueDate || lastSavedData?.dueDate || "";
+
     const savedStatementStatus = savedStatement > 0 ? "CHƯA XONG" : "XONG";
+
     const savedFee = savedStatement > 0 ? Math.round(savedStatement * 0.02) : 0;
+
     const savedDaysLeft = savedStatement > 0 ? calculateDaysLeft(savedDueDate) : 0;
+
+    const savedLimit = limit !== "" ? parseNumber(limit) : parseNumber(lastSavedData?.limit);
+
+    const savedAvailable = available !== "" ? parseNumber(available) : parseNumber(lastSavedData?.available);
+
+    const savedDebt = savedLimit - savedAvailable;
+    const savedSettlementFee = Math.max(0, Math.round(savedDebt * 0.08));
+
+    const roundedThousand = Math.floor(Math.max(0, savedAvailable) / 100000) * 100000;
+
+    const savedWithdrawalFee = roundedThousand > 0 ? Math.max(Math.round(roundedThousand * 0.018), 50000) : 0;
 
     const dataToSave = {
       ...(isAddingCard ? { name: cardName.trim() } : lastSavedData?.name ? { name: lastSavedData.name } : {}),
-      limit: parseNumber(limit) > 0 ? parseNumber(limit) : parseNumber(lastSavedData?.limit),
-      usage: parseNumber(usage) > 0 ? parseNumber(usage) : parseNumber(lastSavedData?.usage),
-      available: parseNumber(available) > 0 ? parseNumber(available) : parseNumber(lastSavedData?.available),
+      limit: savedLimit,
+      available: savedAvailable,
       statement: savedStatement,
       dueDate: savedDueDate,
       installment: parseNumber(installment) > 0 ? parseNumber(installment) : parseNumber(lastSavedData?.installment),
       note: note !== "" ? note : lastSavedData?.note || "",
-      debt,
+      debt: savedDebt,
       fee: savedFee,
+      settlementFee: savedSettlementFee,
       daysLeft: savedDaysLeft,
-      withdrawal,
-      withdrawalFee,
+      withdrawal: roundedThousand,
+      withdrawalFee: savedWithdrawalFee,
       statementStatus: savedStatementStatus,
     };
 
@@ -229,6 +255,7 @@ export default function CreditCardPopup({ isOpen, onClose, onSave, currentDate, 
   const displayCardName = lastSavedData?.name || cardNames[selectedCard] || selectedCard || "Thẻ mới";
 
   const showDueDate = statement !== "" && parseNumber(statement) > 0;
+
   const numStatementCurrent = statement === "" ? parseNumber(lastSavedData?.statement) : parseNumber(statement);
 
   if (!isOpen) return null;
@@ -279,22 +306,12 @@ export default function CreditCardPopup({ isOpen, onClose, onSave, currentDate, 
           </div>
 
           <div className="form-group">
-            <label>Sử dụng:</label>
-            <input
-              type="text"
-              value={usage}
-              onChange={handleFormattedChange(setUsage)}
-              placeholder={lastSavedData?.usage ? formatNumber(lastSavedData.usage) : "Nhập số tiền sử dụng..."}
-            />
-          </div>
-
-          <div className="form-group">
             <label>Khả dụng thực tế:</label>
             <input
               type="text"
               value={available}
-              onChange={handleFormattedChange(setAvailable)}
-              placeholder={lastSavedData?.available ? formatNumber(lastSavedData.available) : "Nhập số tiền khả dụng..."}
+              onChange={handleFormattedChange(setAvailable, true)}
+              placeholder={lastSavedData?.available !== undefined ? formatNumber(lastSavedData.available) : "Nhập số tiền khả dụng..."}
             />
           </div>
 
@@ -355,6 +372,21 @@ export default function CreditCardPopup({ isOpen, onClose, onSave, currentDate, 
             <input
               type="text"
               value={formatNumber(debt)}
+              readOnly
+              style={{
+                backgroundColor: "#f1f3f5",
+                cursor: "not-allowed",
+                fontWeight: "600",
+                color: "#c92a2a",
+              }}
+            />
+          </div>
+
+          <div className="form-group">
+            <label>Phí tất toán (8%):</label>
+            <input
+              type="text"
+              value={formatNumber(settlementFee)}
               readOnly
               style={{
                 backgroundColor: "#f1f3f5",

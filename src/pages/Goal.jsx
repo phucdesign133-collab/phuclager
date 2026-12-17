@@ -9,31 +9,32 @@ import WeeklyGoalPopup from "../components/popup/WeeklyGoalPopup";
 
 const getCurrentDateFormatted = () => {
   const today = new Date();
-  const dd = String(today.getDate()).padStart(2, '0');
-  const mm = String(today.getMonth() + 1).padStart(2, '0');
+  const dd = String(today.getDate()).padStart(2, "0");
+  const mm = String(today.getMonth() + 1).padStart(2, "0");
   const yyyy = today.getFullYear();
   return `${dd}/${mm}/${yyyy}`;
 };
 
-export default function Goal({ selectedFilter, isPopupOpen, setIsPopupOpen }) {
+export default function Goal({ selectedFilter, isPopupOpen, setIsPopupOpen, latestTotalAssets = 0 }) {
   const [selectedDate] = useState(getCurrentDateFormatted());
   const [editingGoal, setEditingGoal] = useState(null);
   const [editingIndex, setEditingIndex] = useState(null);
   const [goalData, setGoalData] = useState([]);
 
-  // State riêng cho Kế hoạch tuần
   const [weeklyData, setWeeklyData] = useState([]);
   const [editingWeekly, setEditingWeekly] = useState(null);
   const [editingWeeklyIndex, setEditingWeeklyIndex] = useState(null);
 
   const fetchGoals = async () => {
     try {
-      const { data: mainData, error: mainError } = await supabase.from('goal_tables').select('*').eq('id', 'goals_main').single();
-      if (mainError && mainError.code !== 'PGRST116') throw mainError;
+      const { data: mainData, error: mainError } = await supabase.from("goal_tables").select("*").eq("id", "goals_main").single();
+
+      if (mainError && mainError.code !== "PGRST116") throw mainError;
       if (mainData) setGoalData(mainData.content || []);
 
-      const { data: weekData, error: weekError } = await supabase.from('goal_tables').select('*').eq('id', 'goals_weekly').single();
-      if (weekError && weekError.code !== 'PGRST116') throw weekError;
+      const { data: weekData, error: weekError } = await supabase.from("goal_tables").select("*").eq("id", "goals_weekly").single();
+
+      if (weekError && weekError.code !== "PGRST116") throw weekError;
       if (weekData) setWeeklyData(weekData.content || []);
     } catch (err) {
       console.error("Lỗi tải Goals:", err);
@@ -42,7 +43,9 @@ export default function Goal({ selectedFilter, isPopupOpen, setIsPopupOpen }) {
 
   const syncGoals = async (updatedList) => {
     try {
-      await supabase.from('goal_tables').upsert({ id: 'goals_main', content: updatedList });
+      const { error } = await supabase.from("goal_tables").upsert({ id: "goals_main", content: updatedList });
+
+      if (error) throw error;
     } catch (err) {
       console.error("Lỗi đồng bộ Goals:", err);
     }
@@ -50,9 +53,7 @@ export default function Goal({ selectedFilter, isPopupOpen, setIsPopupOpen }) {
 
   const syncWeeklyGoals = async (updatedList) => {
     try {
-      const { error } = await supabase
-        .from('goal_tables')
-        .upsert({ id: 'goals_weekly', content: updatedList });
+      const { error } = await supabase.from("goal_tables").upsert({ id: "goals_weekly", content: updatedList });
 
       if (error) {
         console.error("Lỗi chi tiết từ Supabase khi syncWeekly:", error);
@@ -67,19 +68,26 @@ export default function Goal({ selectedFilter, isPopupOpen, setIsPopupOpen }) {
 
   useEffect(() => {
     fetchGoals();
+
     const handleRealtimeChange = () => fetchGoals();
-    window.addEventListener('supabase-data-changed', handleRealtimeChange);
-    return () => window.removeEventListener('supabase-data-changed', handleRealtimeChange);
+
+    window.addEventListener("supabase-data-changed", handleRealtimeChange);
+
+    return () => {
+      window.removeEventListener("supabase-data-changed", handleRealtimeChange);
+    };
   }, []);
 
   const handleSaveGoal = (newData) => {
     let updatedList = [];
+
     if (editingIndex !== null) {
       updatedList = [...goalData];
       updatedList[editingIndex] = newData;
     } else {
       updatedList = [newData, ...goalData];
     }
+
     setGoalData(updatedList);
     syncGoals(updatedList);
 
@@ -90,12 +98,14 @@ export default function Goal({ selectedFilter, isPopupOpen, setIsPopupOpen }) {
 
   const handleSaveWeekly = (newItem) => {
     let updatedList = [];
+
     if (editingWeeklyIndex !== null) {
       updatedList = [...weeklyData];
       updatedList[editingWeeklyIndex] = newItem;
     } else {
       updatedList = [newItem, ...weeklyData];
     }
+
     setWeeklyData(updatedList);
     syncWeeklyGoals(updatedList);
 
@@ -120,25 +130,24 @@ export default function Goal({ selectedFilter, isPopupOpen, setIsPopupOpen }) {
     if (window.confirm("Bạn có chắc chắn muốn xóa kế hoạch này không?")) {
       const itemToDelete = listTypeData[indexToDelete];
       const updatedList = goalData.filter((item) => item !== itemToDelete);
+
       setGoalData(updatedList);
       syncGoals(updatedList);
     }
   };
 
-  // Hàm xử lý xóa Kế hoạch tuần (Hỗ trợ xóa theo ID hoặc Index để tránh lỗi)
   const handleDeleteWeekly = (idToDelete) => {
     const updatedList = weeklyData.filter((item, index) => {
-      if (item.id) {
-        return item.id !== idToDelete;
-      }
-      return index !== idToDelete; // Fallback xóa theo index nếu item không có id
+      if (item.id) return item.id !== idToDelete;
+      return index !== idToDelete;
     });
+
     setWeeklyData(updatedList);
     syncWeeklyGoals(updatedList);
   };
 
-  const uniqueGoalData = goalData.filter((item, index, self) =>
-    index === self.findIndex((t) => t.goalName === item.goalName && t.startDate === item.startDate)
+  const uniqueGoalData = goalData.filter(
+    (item, index, self) => index === self.findIndex((t) => t.goalName === item.goalName && t.startDate === item.startDate),
   );
 
   const shortTermData = uniqueGoalData.filter((item) => item.totalDays <= 365);
@@ -147,10 +156,11 @@ export default function Goal({ selectedFilter, isPopupOpen, setIsPopupOpen }) {
   return (
     <div className="finance-wrapper">
       {(selectedFilter === "muc-tieu-ngan-han" || !selectedFilter) && (
-        <GoalShort 
-          rawData={shortTermData} 
+        <GoalShort
+          rawData={shortTermData}
+          latestTotalAssets={latestTotalAssets}
           onEdit={(item, idx) => {
-            const originalIdx = goalData.findIndex(g => g.goalName === item.goalName && g.startDate === item.startDate);
+            const originalIdx = goalData.findIndex((g) => g.goalName === item.goalName && g.startDate === item.startDate);
             handleEditGoal(item, originalIdx !== -1 ? originalIdx : idx);
           }}
           onDelete={(idx) => handleDeleteGoal(idx, shortTermData)}
@@ -158,10 +168,11 @@ export default function Goal({ selectedFilter, isPopupOpen, setIsPopupOpen }) {
       )}
 
       {selectedFilter === "muc-tieu-dai-han" && (
-        <GoalLong 
-          rawData={longTermData} 
+        <GoalLong
+          rawData={longTermData}
+          latestTotalAssets={latestTotalAssets}
           onEdit={(item, idx) => {
-            const originalIdx = goalData.findIndex(g => g.goalName === item.goalName && g.startDate === item.startDate);
+            const originalIdx = goalData.findIndex((g) => g.goalName === item.goalName && g.startDate === item.startDate);
             handleEditGoal(item, originalIdx !== -1 ? originalIdx : idx);
           }}
           onDelete={(idx) => handleDeleteGoal(idx, longTermData)}
@@ -169,14 +180,9 @@ export default function Goal({ selectedFilter, isPopupOpen, setIsPopupOpen }) {
       )}
 
       {selectedFilter === "ke-hoach-tuan" && (
-        <WeeklyGoalGrid 
-          rawData={weeklyData} 
-          onEdit={(item, idx) => handleEditWeekly(item, idx)} 
-          onDelete={handleDeleteWeekly}
-        />
+        <WeeklyGoalGrid rawData={weeklyData} onEdit={(item, idx) => handleEditWeekly(item, idx)} onDelete={handleDeleteWeekly} />
       )}
 
-      {/* Popup Mục tiêu ngắn/dài hạn */}
       {selectedFilter !== "ke-hoach-tuan" && (
         <GoalPopup
           isOpen={isPopupOpen}
@@ -188,10 +194,10 @@ export default function Goal({ selectedFilter, isPopupOpen, setIsPopupOpen }) {
           onSave={handleSaveGoal}
           currentDate={selectedDate}
           editingGoal={editingGoal}
+          latestTotalAssets={latestTotalAssets}
         />
       )}
 
-      {/* Popup Kế hoạch tuần */}
       {selectedFilter === "ke-hoach-tuan" && (
         <WeeklyGoalPopup
           isOpen={isPopupOpen}

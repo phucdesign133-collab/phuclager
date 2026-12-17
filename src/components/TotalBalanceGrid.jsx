@@ -1,3 +1,4 @@
+
 import React from "react";
 import "../css/Grid.css";
 
@@ -14,25 +15,16 @@ export default function TotalBalanceGrid({ rawData = [] }) {
   const renderNote = (note) => {
     if (!note) return null;
 
-    const lines = String(note).split(/\r?\n/);
+    const lines = String(note)
+      .split(/\r?\n|(?:\s*-x\s*)/i)
+      .map((line) => line.trim())
+      .filter(Boolean);
 
-    return lines.map((line, index) => {
-      const trimmedLine = line.trim();
-
-      if (trimmedLine.startsWith("-x")) {
-        return (
-          <div key={index} style={{ display: "block" }}>
-            • {trimmedLine.slice(2).trim()}
-          </div>
-        );
-      }
-
-      return (
-        <div key={index} style={{ display: "block" }}>
-          {line}
-        </div>
-      );
-    });
+    return lines.map((line, index) => (
+      <div key={index} style={{ display: "block" }}>
+        • {line}
+      </div>
+    ));
   };
 
   return (
@@ -97,7 +89,9 @@ export default function TotalBalanceGrid({ rawData = [] }) {
                 <div className="grid-row total-row">
                   <span className="label">Tổng số dư:</span>
 
-                  <span className="value total">{summeVal.toLocaleString("vi-VN")} đ</span>
+                  <span className="value total">
+                    {summeVal.toLocaleString("vi-VN")} đ
+                  </span>
                 </div>
 
                 {item.details?.note && (

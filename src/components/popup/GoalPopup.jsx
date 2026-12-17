@@ -1,42 +1,37 @@
 import React, { useState, useEffect } from "react";
 import "../../css/Popup.css";
-import { supabase } from "../utils/supabaseClient"; // Kết nối Supabase chung
 
 const getCurrentDateFormatted = () => {
   const today = new Date();
-  const dd = String(today.getDate()).padStart(2, '0');
-  const mm = String(today.getMonth() + 1).padStart(2, '0');
+  const dd = String(today.getDate()).padStart(2, "0");
+  const mm = String(today.getMonth() + 1).padStart(2, "0");
   const yyyy = today.getFullYear();
   return `${dd}/${mm}/${yyyy}`;
 };
 
-export default function GoalPopup({ isOpen, onClose, onSave, currentDate, editingGoal, goalType }) {
-  // goalType nhận vào 'short' hoặc 'long' để phân loại lưu trữ trên Supabase
+export default function GoalPopup({ isOpen, onClose, onSave, currentDate, editingGoal, latestTotalAssets = 0 }) {
   const [startDate, setStartDate] = useState(currentDate || "");
   const [endDate, setEndDate] = useState("");
   const [goalName, setGoalName] = useState("");
   const [cost, setCost] = useState("");
-  const [currentSaved, setCurrentSaved] = useState("");
   const [purpose, setPurpose] = useState("");
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    if (isOpen) {
-      if (editingGoal) {
-        setStartDate(editingGoal.startDate || currentDate || "");
-        setEndDate(editingGoal.endDate || "");
-        setGoalName(editingGoal.goalName || "");
-        setCost(editingGoal.cost ? editingGoal.cost.toLocaleString("vi-VN") : "");
-        setCurrentSaved(editingGoal.currentSaved ? editingGoal.currentSaved.toLocaleString("vi-VN") : "");
-        setPurpose(editingGoal.purpose || "");
-      } else {
-        setStartDate(currentDate || "");
-        setEndDate("");
-        setGoalName("");
-        setCost("");
-        setCurrentSaved("");
-        setPurpose("");
-      }
+    if (!isOpen) return;
+
+    if (editingGoal) {
+      setStartDate(editingGoal.startDate || currentDate || "");
+      setEndDate(editingGoal.endDate || "");
+      setGoalName(editingGoal.goalName || "");
+      setCost(editingGoal.cost ? Number(editingGoal.cost).toLocaleString("vi-VN") : "");
+      setPurpose(editingGoal.purpose || "");
+    } else {
+      setStartDate(currentDate || "");
+      setEndDate("");
+      setGoalName("");
+      setCost("");
+      setPurpose("");
     }
   }, [isOpen, currentDate, editingGoal]);
 
@@ -49,17 +44,25 @@ export default function GoalPopup({ isOpen, onClose, onSave, currentDate, editin
     } else if (numbers.length > 2) {
       formatted = `${numbers.slice(0, 2)}/${numbers.slice(2)}`;
     }
+
     setter(formatted);
   };
 
   const calculateDurationAndDaily = () => {
     const parseDate = (str) => {
       if (!str) return null;
+
       const parts = str.split("/");
       if (parts.length !== 3) return null;
+
       const [d, m, y] = parts.map(Number);
       const dateObj = new Date(y, m - 1, d);
-      return !isNaN(dateObj.getTime()) ? dateObj : null;
+
+      if (dateObj.getFullYear() !== y || dateObj.getMonth() !== m - 1 || dateObj.getDate() !== d) {
+        return null;
+      }
+
+      return dateObj;
     };
 
     const startObj = parseDate(startDate);
@@ -69,7 +72,7 @@ export default function GoalPopup({ isOpen, onClose, onSave, currentDate, editin
       return { totalMonths: 0, totalDays: 0, dailySaving: 0 };
     }
 
-    const diffTime = Math.abs(endObj - startObj);
+    const diffTime = endObj - startObj;
     const totalDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1;
 
     const totalMonths = (
@@ -79,9 +82,8 @@ export default function GoalPopup({ isOpen, onClose, onSave, currentDate, editin
     ).toFixed(1);
 
     const numericCost = Number(cost.replace(/\D/g, "")) || 0;
-    const numericSaved = Number(currentSaved.replace(/\D/g, "")) || 0;
-    
-    const remainingCost = Math.max(0, numericCost - numericSaved);
+    const saved = Math.max(0, Number(latestTotalAssets) || 0);
+    const remainingCost = Math.max(0, numericCost - saved);
     const dailySaving = totalDays > 0 ? Math.ceil(remainingCost / totalDays) : 0;
 
     return { totalMonths, totalDays, dailySaving };
@@ -94,8 +96,8 @@ export default function GoalPopup({ isOpen, onClose, onSave, currentDate, editin
     if (loading) return;
 
     setLoading(true);
+
     const numericCost = Number(cost.replace(/\D/g, "")) || 0;
-    const numericSaved = Number(currentSaved.replace(/\D/g, "")) || 0;
 
     const goalData = {
       updatedAt: getCurrentDateFormatted(),
@@ -103,55 +105,42 @@ export default function GoalPopup({ isOpen, onClose, onSave, currentDate, editin
       endDate,
       goalName,
       cost: numericCost,
-      currentSaved: numericSaved,
       purpose,
       totalMonths,
       totalDays,
       dailySaving,
     };
 
-    // Xác định Key Supabase dựa vào loại mục tiêu (ngắn hay dài hạn)
-    const dbKey = goalType === 'long' ? 'goals_long_data' : 'goals_short_data';
-
     try {
-      // 1. Lấy danh sách hiện tại từ Supabase
-      const { data: remoteRows } = await supabase
-        .from('app_data')
-        .select('*')
-        .eq('key', dbKey)
-        .single();
-
-      let currentList = remoteRows && remoteRows.value && Array.isArray(remoteRows.value) ? remoteRows.value : [];
-
-      if (editingGoal && typeof editingGoal.index === 'number') {
-        // Cập nhật mục tiêu cũ tại vị trí index
-        currentList[editingGoal.index] = goalData;
-      } else {
-        // Thêm mới mục tiêu vào danh sách
-        currentList.push(goalData);
+      if (onSave) {
+        await onSave(goalData);
       }
-
-      // 2. Đẩy ngược danh sách mới lên Supabase
-      await supabase
-        .from('app_data')
-        .upsert({ key: dbKey, value: currentList });
-
-    } catch (err) {
-      console.error("Lỗi đồng bộ Supabase mục tiêu:", err);
+      onClose();
+    } catch (error) {
+      console.error("Lỗi lưu mục tiêu:", error);
     } finally {
       setLoading(false);
     }
-
-    if (onSave) {
-      onSave(goalData);
-    }
-    onClose();
   };
 
   if (!isOpen) return null;
 
   return (
-    <div className="popup-overlay" style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', backgroundColor: 'rgba(0, 0, 0, 0.6)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+    <div
+      className="popup-overlay"
+      style={{
+        position: "fixed",
+        top: 0,
+        left: 0,
+        width: "100vw",
+        height: "100vh",
+        backgroundColor: "rgba(0, 0, 0, 0.6)",
+        zIndex: 9999,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+      }}
+    >
       <div className="popup-container">
         <div className="popup-header">
           <h3>{editingGoal ? "Chỉnh sửa Mục tiêu" : "Thiết lập Mục tiêu"}</h3>
@@ -187,13 +176,7 @@ export default function GoalPopup({ isOpen, onClose, onSave, currentDate, editin
 
           <div className="form-group">
             <label>Tên mục tiêu:</label>
-            <input
-              type="text"
-              value={goalName}
-              onChange={(e) => setGoalName(e.target.value)}
-              placeholder="VD: Mua xe, Đi du lịch..."
-              required
-            />
+            <input type="text" value={goalName} onChange={(e) => setGoalName(e.target.value)} placeholder="VD: Mua xe, Đi du lịch..." required />
           </div>
 
           <div className="form-group">
@@ -211,43 +194,50 @@ export default function GoalPopup({ isOpen, onClose, onSave, currentDate, editin
           </div>
 
           <div className="form-group">
-            <label>Số tiền đã chuẩn bị / tiết kiệm được (VNĐ):</label>
-            <input
-              type="text"
-              value={currentSaved}
-              onChange={(e) => {
-                const raw = e.target.value.replace(/\D/g, "");
-                setCurrentSaved(raw ? Number(raw).toLocaleString("vi-VN") : "");
-              }}
-              placeholder="VD: 10.000.000"
-            />
+            <label>Tổng tài sản hiện tại:</label>
+            <input type="text" value={`${Number(latestTotalAssets || 0).toLocaleString("vi-VN")} đ`} readOnly />
           </div>
 
           <div className="form-group">
             <label>Mục đích:</label>
-            <textarea
-              value={purpose}
-              onChange={(e) => setPurpose(e.target.value)}
-              placeholder="Nhập chi tiết mục đích..."
-              rows={2}
-            />
+            <textarea value={purpose} onChange={(e) => setPurpose(e.target.value)} placeholder="Nhập chi tiết mục đích..." rows={2} />
           </div>
 
-          <div style={{ background: "var(--bg-color, #f8fafc)", padding: "12px", borderRadius: "8px", border: "1px solid #e2e8f0" }}>
-            <p style={{ margin: "4px 0", fontSize: "13px", color: "var(--text-color, #334155)" }}>
-              ⏳ <strong>Tổng thời gian:</strong> {totalMonths} tháng ({totalDays} ngày) - 
+          <div
+            style={{
+              background: "var(--bg-color, #f8fafc)",
+              padding: "12px",
+              borderRadius: "8px",
+              border: "1px solid #e2e8f0",
+            }}
+          >
+            <p
+              style={{
+                margin: "4px 0",
+                fontSize: "13px",
+                color: "var(--text-color, #334155)",
+              }}
+            >
+              ⏳ <strong>Tổng thời gian:</strong> {totalMonths} tháng ({totalDays} ngày) -
               <span className="highlight-val" style={{ marginLeft: "5px" }}>
                 {totalDays <= 365 ? "Ngắn hạn" : "Dài hạn"}
               </span>
             </p>
-            <p style={{ margin: "4px 0", fontSize: "13px", color: "#166534" }}>
+
+            <p
+              style={{
+                margin: "4px 0",
+                fontSize: "13px",
+                color: "#166534",
+              }}
+            >
               🐖 <strong>Bỏ heo mỗi ngày:</strong> {dailySaving.toLocaleString("vi-VN")} đ/ngày
             </p>
           </div>
 
           <div className="popup-footer" style={{ margin: "0 -18px -16px -18px" }}>
             <button type="submit" className="popup-submit-btn" disabled={loading}>
-              {loading ? "Đang đồng bộ..." : (editingGoal ? "Lưu thay đổi" : "Thêm mới")}
+              {loading ? "Đang lưu..." : editingGoal ? "Lưu thay đổi" : "Thêm mới"}
             </button>
           </div>
         </form>
