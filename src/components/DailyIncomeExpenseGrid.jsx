@@ -335,12 +335,12 @@ export default function DailyIncomeExpenseGrid({ rawData = [], onUpdateData }) {
                 <span
                   style={{
                     color: "#d9534f",
-                    fontWeight: "500",
+                    fontWeight: "700",fontSize:"14px",
                     whiteSpace: "nowrap",
                     marginLeft: "auto",
                   }}
                 >
-                  (Còn thiếu: {Math.abs(item.cumulativeBalance).toLocaleString("vi-VN")})
+                  (-{Math.abs(item.cumulativeBalance).toLocaleString("vi-VN")})
                 </span>
               )}
             </div>

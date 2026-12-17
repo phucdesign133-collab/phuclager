@@ -1,4 +1,3 @@
-
 import React, { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
@@ -31,16 +30,7 @@ const EXPENSE_CATEGORIES = [
   { key: "6. Nhập hàng" },
 ];
 
-const SEGMENT_COLORS = [
-  "#0ea5e9",
-  "#f97316",
-  "#8b5cf6",
-  "#10b981",
-  "#f43f5e",
-  "#eab308",
-  "#06b6d4",
-  "#ec4899",
-];
+const SEGMENT_COLORS = ["#0ea5e9", "#f97316", "#8b5cf6", "#10b981", "#f43f5e", "#eab308", "#06b6d4", "#ec4899"];
 
 const getDateValue = (dateString) => {
   if (!dateString) return 0;
@@ -146,19 +136,15 @@ export default function Dashboard() {
 
   const fetchDashboardData = async () => {
     try {
-      const { data, error } = await supabase
-        .from("finance_tables")
-        .select("*");
+      const { data, error } = await supabase.from("finance_tables").select("*");
 
       if (error) {
         throw error;
       }
 
-      const dailyRaw =
-        data?.find((item) => item.id === "daily_data")?.content || [];
+      const dailyRaw = data?.find((item) => item.id === "daily_data")?.content || [];
 
-      const balancesRaw =
-        data?.find((item) => item.id === "total_balance_data")?.content || [];
+      const balancesRaw = data?.find((item) => item.id === "total_balance_data")?.content || [];
 
       setDailyData(Array.isArray(dailyRaw) ? dailyRaw : []);
       setTotalBalanceData(Array.isArray(balancesRaw) ? balancesRaw : []);
@@ -193,10 +179,7 @@ export default function Dashboard() {
       .subscribe();
 
     return () => {
-      window.removeEventListener(
-        "supabase-data-changed",
-        handleRealtimeChange,
-      );
+      window.removeEventListener("supabase-data-changed", handleRealtimeChange);
 
       supabase.removeChannel(channel);
     };
@@ -214,26 +197,19 @@ export default function Dashboard() {
     return () => clearInterval(timer);
   }, []);
 
-  const { day: currentDay, month: currentMonth, year: currentYear } =
-    currentDate;
+  const { day: currentDay, month: currentMonth, year: currentYear } = currentDate;
 
   const currentMonthData = dailyData.filter((item) => {
     const date = getDateFromString(item.date);
 
     if (!date) return false;
 
-    return (
-      date.getFullYear() === currentYear &&
-      date.getMonth() + 1 === currentMonth
-    );
+    return date.getFullYear() === currentYear && date.getMonth() + 1 === currentMonth;
   });
 
   const getMonthlyTotal = (data, type) => {
     return data.reduce((total, item) => {
-      const details =
-        type === "income"
-          ? item.incomeDetails || {}
-          : item.expenseDetails || {};
+      const details = type === "income" ? item.incomeDetails || {} : item.expenseDetails || {};
 
       return (
         total +
@@ -252,10 +228,7 @@ export default function Dashboard() {
     return categories
       .map((category) => {
         const total = data.reduce((sum, item) => {
-          const details =
-            type === "income"
-              ? item.incomeDetails || {}
-              : item.expenseDetails || {};
+          const details = type === "income" ? item.incomeDetails || {} : item.expenseDetails || {};
 
           return sum + parseMoney(details[category.key]);
         }, 0);
@@ -279,58 +252,36 @@ export default function Dashboard() {
 
   const monthlySummary = incomeTotal - expenseTotal;
 
-  const incomeDetails = getCategoryTotals(
-    currentMonthData,
-    INCOME_CATEGORIES,
-    "income",
-  );
+  const incomeDetails = getCategoryTotals(currentMonthData, INCOME_CATEGORIES, "income");
 
-  const expenseDetails = getCategoryTotals(
-    currentMonthData,
-    EXPENSE_CATEGORIES,
-    "expense",
-  );
+  const expenseDetails = getCategoryTotals(currentMonthData, EXPENSE_CATEGORIES, "expense");
 
   const latestBalanceRecord =
-    totalBalanceData.length > 0
-      ? [...totalBalanceData].sort(
-          (a, b) => getDateValue(b.date) - getDateValue(a.date),
-        )[0]
-      : null;
+    totalBalanceData.length > 0 ? [...totalBalanceData].sort((a, b) => getDateValue(b.date) - getDateValue(a.date))[0] : null;
 
-  const totalBalance = latestBalanceRecord
-    ? parseMoney(latestBalanceRecord.summe)
-    : 0;
+  const totalBalance = latestBalanceRecord ? parseMoney(latestBalanceRecord.summe) : 0;
 
   // Số tiền còn thiếu để đạt mục tiêu tài sản 1 tỷ.
   const remainingAmount = TARGET_ASSETS - totalBalance;
 
   // Tháng 12/2026 = 87 tháng.
   // Ngày 01/01/2027 tự động còn 86 tháng.
-  const elapsedMonths =
-    getMonthIndex(currentYear, currentMonth) -
-    getMonthIndex(BASE_YEAR, BASE_MONTH);
+  const elapsedMonths = getMonthIndex(currentYear, currentMonth) - getMonthIndex(BASE_YEAR, BASE_MONTH);
 
-  const remainingMonths = Math.max(
-    0,
-    BASE_MONTHS_REMAINING - elapsedMonths,
-  );
+  const remainingMonths = Math.max(0, BASE_MONTHS_REMAINING - elapsedMonths);
 
   // Làm tròn lên đến đơn vị đồng.
-  const monthlyTarget =
-    remainingMonths > 0
-      ? Math.ceil(remainingAmount / remainingMonths)
-      : 0;
+  const monthlyTarget = remainingMonths > 0 ? Math.ceil(remainingAmount / remainingMonths) : 0;
+  // Mục tiêu mỗi ngày = mục tiêu tháng / số ngày thực tế của tháng.
+  const daysInCurrentMonth = getDaysInMonth(currentYear, currentMonth);
 
+  const dailyTarget = daysInCurrentMonth > 0 ? Math.ceil(monthlyTarget / daysInCurrentMonth) : 0;
   const renderSegments = (details) => {
     if (details.length === 0) {
       return <div className="dashboard-progress-segment-empty" />;
     }
 
-    const totalMagnitude = details.reduce(
-      (sum, item) => sum + Math.abs(item.total),
-      0,
-    );
+    const totalMagnitude = details.reduce((sum, item) => sum + Math.abs(item.total), 0);
 
     if (!totalMagnitude) {
       return <div className="dashboard-progress-segment-empty" />;
@@ -360,8 +311,7 @@ export default function Dashboard() {
     const checkAndLockDashboardMonth = async () => {
       const now = getVietnamDateTime();
 
-      const isLastDay =
-        now.day === getDaysInMonth(now.year, now.month);
+      const isLastDay = now.day === getDaysInMonth(now.year, now.month);
 
       const isLockWindow = now.hour === 23;
 
@@ -385,21 +335,15 @@ export default function Dashboard() {
           throw readError;
         }
 
-        const history = Array.isArray(historyRow?.content)
-          ? historyRow.content
-          : [];
+        const history = Array.isArray(historyRow?.content) ? historyRow.content : [];
 
-        const alreadyLocked = history.some(
-          (record) => record.monthKey === monthKey,
-        );
+        const alreadyLocked = history.some((record) => record.monthKey === monthKey);
 
         if (alreadyLocked) return;
 
         const snapshot = {
           monthKey,
-          date: `${String(now.day).padStart(2, "0")}/${String(
-            now.month,
-          ).padStart(2, "0")}/${now.year}`,
+          date: `${String(now.day).padStart(2, "0")}/${String(now.month).padStart(2, "0")}/${now.year}`,
           month: monthLabel,
           summary: monthlySummary,
           income: incomeTotal,
@@ -411,24 +355,19 @@ export default function Dashboard() {
             const [yearA, monthA] = a.monthKey.split("-").map(Number);
             const [yearB, monthB] = b.monthKey.split("-").map(Number);
 
-            return (
-              getMonthIndex(yearB, monthB) -
-              getMonthIndex(yearA, monthA)
-            );
+            return getMonthIndex(yearB, monthB) - getMonthIndex(yearA, monthA);
           })
           .slice(0, 13);
 
-        const { error: saveError } = await supabase
-          .from("finance_tables")
-          .upsert(
-            {
-              id: "dashboard_data",
-              content: nextHistory,
-            },
-            {
-              onConflict: "id",
-            },
-          );
+        const { error: saveError } = await supabase.from("finance_tables").upsert(
+          {
+            id: "dashboard_data",
+            content: nextHistory,
+          },
+          {
+            onConflict: "id",
+          },
+        );
 
         if (saveError) {
           throw saveError;
@@ -462,28 +401,14 @@ export default function Dashboard() {
     return () => {
       clearInterval(timer);
       window.removeEventListener("focus", handleFocus);
-      document.removeEventListener(
-        "visibilitychange",
-        handleVisibilityChange,
-      );
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-  }, [
-    dataLoaded,
-    currentYear,
-    currentMonth,
-    incomeTotal,
-    expenseTotal,
-    monthlySummary,
-  ]);
+  }, [dataLoaded, currentYear, currentMonth, incomeTotal, expenseTotal, monthlySummary]);
 
   return (
     <div className="dashboard-page">
       <div className="dashboard-header">
-        <button
-          type="button"
-          className="dashboard-header-side dashboard-back-btn"
-          onClick={() => navigate("/more")}
-        >
+        <button type="button" className="dashboard-header-side dashboard-back-btn" onClick={() => navigate("/more")}>
           ◄
         </button>
 
@@ -499,13 +424,7 @@ export default function Dashboard() {
           <div className="dashboard-break-even-row">
             <span>Số tiền còn lại</span>
 
-            <span
-              className={
-                remainingAmount > 0
-                  ? "dashboard-break-even-negative"
-                  : "dashboard-break-even-positive"
-              }
-            >
+            <span className={remainingAmount > 0 ? "dashboard-break-even-negative" : "dashboard-break-even-positive"}>
               {remainingAmount > 0 ? "-" : "+"}
               {formatMoney(remainingAmount)}
             </span>
@@ -520,15 +439,18 @@ export default function Dashboard() {
           <div className="dashboard-break-even-row">
             <span>Mục tiêu mỗi tháng:</span>
 
-            <span
-              className={
-                monthlyTarget > 0
-                  ? "dashboard-break-even-negative"
-                  : "dashboard-break-even-positive"
-              }
-            >
+            <span className={monthlyTarget > 0 ? "dashboard-break-even-negative" : "dashboard-break-even-positive"}>
               {monthlyTarget > 0 ? "-" : "+"}
               {formatMoney(monthlyTarget)}
+            </span>
+          </div>
+
+          <div className="dashboard-break-even-row">
+            <span>Mục tiêu mỗi ngày:</span>
+
+            <span className={dailyTarget > 0 ? "dashboard-break-even-negative" : "dashboard-break-even-positive"}>
+              {dailyTarget > 0 ? "-" : "+"}
+              {formatMoney(dailyTarget)}
             </span>
           </div>
         </div>
@@ -539,11 +461,7 @@ export default function Dashboard() {
           </div>
 
           <div className="dashboard-progress-block">
-            <button
-              type="button"
-              className="dashboard-progress-button"
-              onClick={() => setOpenIncome((prev) => !prev)}
-            >
+            <button type="button" className="dashboard-progress-button" onClick={() => setOpenIncome((prev) => !prev)}>
               <div className="dashboard-progress-label-row">
                 <span>THU NHẬP</span>
 
@@ -554,17 +472,13 @@ export default function Dashboard() {
                 </span>
               </div>
 
-              <div className="dashboard-progress-bar">
-                {renderSegments(incomeDetails)}
-              </div>
+              <div className="dashboard-progress-bar">{renderSegments(incomeDetails)}</div>
             </button>
 
             {openIncome && (
               <div className="dashboard-detail-list income-list">
                 {incomeDetails.length === 0 ? (
-                  <div className="dashboard-empty-detail">
-                    Chưa có dữ liệu.
-                  </div>
+                  <div className="dashboard-empty-detail">Chưa có dữ liệu.</div>
                 ) : (
                   incomeDetails.map((item) => (
                     <div key={item.key} className="dashboard-detail-row">
@@ -587,11 +501,7 @@ export default function Dashboard() {
           </div>
 
           <div className="dashboard-progress-block">
-            <button
-              type="button"
-              className="dashboard-progress-button"
-              onClick={() => setOpenExpense((prev) => !prev)}
-            >
+            <button type="button" className="dashboard-progress-button" onClick={() => setOpenExpense((prev) => !prev)}>
               <div className="dashboard-progress-label-row">
                 <span>CHI PHÍ</span>
 
@@ -602,17 +512,13 @@ export default function Dashboard() {
                 </span>
               </div>
 
-              <div className="dashboard-progress-bar">
-                {renderSegments(expenseDetails)}
-              </div>
+              <div className="dashboard-progress-bar">{renderSegments(expenseDetails)}</div>
             </button>
 
             {openExpense && (
               <div className="dashboard-detail-list expense-list">
                 {expenseDetails.length === 0 ? (
-                  <div className="dashboard-empty-detail">
-                    Chưa có dữ liệu.
-                  </div>
+                  <div className="dashboard-empty-detail">Chưa có dữ liệu.</div>
                 ) : (
                   expenseDetails.map((item) => (
                     <div key={item.key} className="dashboard-detail-row">
@@ -637,13 +543,7 @@ export default function Dashboard() {
           <div className="dashboard-summary-row">
             <span>Tổng kết</span>
 
-            <span
-              className={
-                monthlySummary < 0
-                  ? "dashboard-summary-negative"
-                  : "dashboard-summary-positive"
-              }
-            >
+            <span className={monthlySummary < 0 ? "dashboard-summary-negative" : "dashboard-summary-positive"}>
               {monthlySummary >= 0 ? "+" : "-"}
               {formatMoney(monthlySummary)}
             </span>
