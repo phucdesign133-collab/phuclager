@@ -7,28 +7,10 @@ import { supabase } from "../components/utils/supabaseClient";
 const TARGET_ASSETS = 1000000000;
 
 // Tháng 12/2026 còn 87 tháng.
-// Tự giảm 1 tháng vào ngày đầu mỗi tháng.
 const BASE_MONTHS_REMAINING = 87;
 const BASE_MONTH = 12;
 const BASE_YEAR = 2026;
-
-const INCOME_CATEGORIES = [
-  { key: "1. Chạy show" },
-  { key: "2. Chạy taxi" },
-  { key: "3. Việc ngoài" },
-  { key: "4. Bonus taxi" },
-  { key: "5. Streak" },
-  { key: "6. Tips" },
-];
-
-const EXPENSE_CATEGORIES = [
-  { key: "1. Ăn uống" },
-  { key: "2. Đậu sạc" },
-  { key: "3. Đậu gửi" },
-  { key: "4. Rửa" },
-  { key: "5. Phát sinh" },
-  { key: "6. Nhập hàng" },
-];
+const HISTORY_START_KEY = "2026-12";
 
 const SEGMENT_COLORS = ["#0ea5e9", "#f97316", "#8b5cf6", "#10b981", "#f43f5e", "#eab308", "#06b6d4", "#ec4899"];
 
@@ -120,11 +102,61 @@ const getMonthIndex = (year, month) => {
   return year * 12 + month;
 };
 
+const getMonthKey = (year, month) => {
+  return `${year}-${String(month).padStart(2, "0")}`;
+};
+
+const getMonthLabel = (year, month) => {
+  return `Tháng ${String(month).padStart(2, "0")}/${year}`;
+};
+
+// Bỏ những trường không phải danh mục tiền.
+const isIgnoredCategory = (key) => {
+  const normalizedKey = String(key).trim().toLowerCase();
+
+  return normalizedKey === "" || normalizedKey === "ghi chú" || normalizedKey === "note";
+};
+
+// Màu cố định theo tên danh mục.
+const getCategoryColor = (key) => {
+  let hash = 0;
+
+  for (let i = 0; i < key.length; i++) {
+    hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
+  }
+
+  return SEGMENT_COLORS[hash % SEGMENT_COLORS.length];
+};
+
+// Chuẩn hóa dữ liệu lịch sử.
+// Các bản ghi cũ không có trường locked được xem là đã khóa,
+// vì phiên bản trước chỉ tạo bản ghi vào thời điểm khóa sổ.
+const normalizeHistoryRecord = (record) => {
+  const monthKey = String(record?.monthKey || "");
+
+  if (!monthKey || monthKey < HISTORY_START_KEY) {
+    return null;
+  }
+
+  const income = parseMoney(record.income);
+  const expense = Math.abs(parseMoney(record.expense));
+
+  return {
+    monthKey,
+    month: record.month || monthKey,
+    income,
+    expense,
+    summary: record.summary !== undefined ? parseMoney(record.summary) : income - expense,
+    locked: record.locked === undefined ? true : Boolean(record.locked),
+  };
+};
+
 export default function Dashboard() {
   const navigate = useNavigate();
 
   const [dailyData, setDailyData] = useState([]);
   const [totalBalanceData, setTotalBalanceData] = useState([]);
+  const [dashboardHistory, setDashboardHistory] = useState([]);
   const [dataLoaded, setDataLoaded] = useState(false);
 
   const [openIncome, setOpenIncome] = useState(false);
@@ -132,8 +164,10 @@ export default function Dashboard() {
 
   const [currentDate, setCurrentDate] = useState(getVietnamDate());
 
-  const lockInProgress = useRef(false);
+  // Xếp hàng các lần đồng bộ lịch sử để tránh ghi đè lẫn nhau.
+  const historySyncQueue = useRef(Promise.resolve());
 
+  // Đọc dữ liệu từ Supabase.
   const fetchDashboardData = async () => {
     try {
       const { data, error } = await supabase.from("finance_tables").select("*");
@@ -146,14 +180,27 @@ export default function Dashboard() {
 
       const balancesRaw = data?.find((item) => item.id === "total_balance_data")?.content || [];
 
+      const historyRaw = data?.find((item) => item.id === "dashboard_data")?.content || [];
+
+      const normalizedHistory = Array.isArray(historyRaw)
+        ? historyRaw
+            .map(normalizeHistoryRecord)
+            .filter(Boolean)
+            .sort((a, b) => b.monthKey.localeCompare(a.monthKey))
+            .slice(0, 13)
+        : [];
+
       setDailyData(Array.isArray(dailyRaw) ? dailyRaw : []);
       setTotalBalanceData(Array.isArray(balancesRaw) ? balancesRaw : []);
+      setDashboardHistory(normalizedHistory);
+
       setDataLoaded(true);
     } catch (error) {
       console.error("Lỗi tải dữ liệu Dashboard:", error);
     }
   };
 
+  // Tải dữ liệu và đồng bộ Realtime.
   useEffect(() => {
     fetchDashboardData();
 
@@ -185,6 +232,7 @@ export default function Dashboard() {
     };
   }, []);
 
+  // Cập nhật ngày theo múi giờ Việt Nam.
   useEffect(() => {
     const updateDate = () => {
       setCurrentDate(getVietnamDate());
@@ -199,6 +247,9 @@ export default function Dashboard() {
 
   const { day: currentDay, month: currentMonth, year: currentYear } = currentDate;
 
+  const currentMonthKey = getMonthKey(currentYear, currentMonth);
+
+  // Lọc dữ liệu của tháng hiện tại.
   const currentMonthData = dailyData.filter((item) => {
     const date = getDateFromString(item.date);
 
@@ -207,75 +258,82 @@ export default function Dashboard() {
     return date.getFullYear() === currentYear && date.getMonth() + 1 === currentMonth;
   });
 
-  const getMonthlyTotal = (data, type) => {
-    return data.reduce((total, item) => {
-      const details = type === "income" ? item.incomeDetails || {} : item.expenseDetails || {};
+  // Tự động lấy toàn bộ danh mục từ Daily.
+  // Không khai báo trước tên danh mục.
+  const getCategoryTotals = (data, type) => {
+    const categoryMap = {};
 
-      return (
-        total +
-        Object.entries(details).reduce((sum, [key, value]) => {
-          if (key === "Ghi chú" || key === "note") {
-            return sum;
-          }
+    data.forEach((item) => {
+      const details = type === "income" ? item.incomeDetails : item.expenseDetails;
 
-          return sum + parseMoney(value);
-        }, 0)
-      );
-    }, 0);
-  };
+      if (!details || typeof details !== "object" || Array.isArray(details)) {
+        return;
+      }
 
-  const getCategoryTotals = (data, categories, type) => {
-    return categories
-      .map((category) => {
-        const total = data.reduce((sum, item) => {
-          const details = type === "income" ? item.incomeDetails || {} : item.expenseDetails || {};
+      Object.entries(details).forEach(([key, value]) => {
+        if (isIgnoredCategory(key)) return;
 
-          return sum + parseMoney(details[category.key]);
-        }, 0);
+        const displayName = String(key)
+          .trim()
+          .replace(/^\d+\.\s*/, "")
+          .replace(/\s+/g, " ");
 
-        return {
-          ...category,
-          total,
-        };
-      })
+        if (!displayName) return;
+
+        const normalizedKey = displayName.toLocaleLowerCase("vi");
+
+        if (!categoryMap[normalizedKey]) {
+          categoryMap[normalizedKey] = {
+            key: displayName,
+            total: 0,
+          };
+        }
+
+        categoryMap[normalizedKey].total += parseMoney(value);
+      });
+    });
+
+    return Object.values(categoryMap)
       .filter((item) => item.total !== 0)
-      .sort((a, b) => Math.abs(b.total) - Math.abs(a.total))
-      .map((item, index) => ({
+      .map((item) => ({
         ...item,
-        color: SEGMENT_COLORS[index % SEGMENT_COLORS.length],
-        displayLabel: `${index + 1}. ${item.key.replace(/^\d+\.\s*/, "")}`,
-      }));
+        color: getCategoryColor(item.key),
+      }))
+      .sort((a, b) => Math.abs(b.total) - Math.abs(a.total));
   };
 
-  const incomeTotal = getMonthlyTotal(currentMonthData, "income");
-  const expenseTotal = getMonthlyTotal(currentMonthData, "expense");
+  const incomeDetails = getCategoryTotals(currentMonthData, "income");
+
+  const expenseDetails = getCategoryTotals(currentMonthData, "expense");
+
+  // Tổng thu và chi được tính trực tiếp từ tất cả danh mục.
+  const incomeTotal = incomeDetails.reduce((sum, item) => sum + item.total, 0);
+
+  const expenseTotal = expenseDetails.reduce((sum, item) => sum + item.total, 0);
 
   const monthlySummary = incomeTotal - expenseTotal;
 
-  const incomeDetails = getCategoryTotals(currentMonthData, INCOME_CATEGORIES, "income");
-
-  const expenseDetails = getCategoryTotals(currentMonthData, EXPENSE_CATEGORIES, "expense");
-
+  // Lấy bản ghi tài sản mới nhất.
   const latestBalanceRecord =
     totalBalanceData.length > 0 ? [...totalBalanceData].sort((a, b) => getDateValue(b.date) - getDateValue(a.date))[0] : null;
 
   const totalBalance = latestBalanceRecord ? parseMoney(latestBalanceRecord.summe) : 0;
 
-  // Số tiền còn thiếu để đạt mục tiêu tài sản 1 tỷ.
+  // Số tiền còn lại để đạt mục tiêu tài sản 1 tỷ.
   const remainingAmount = TARGET_ASSETS - totalBalance;
 
   // Tháng 12/2026 = 87 tháng.
-  // Ngày 01/01/2027 tự động còn 86 tháng.
   const elapsedMonths = getMonthIndex(currentYear, currentMonth) - getMonthIndex(BASE_YEAR, BASE_MONTH);
 
   const remainingMonths = Math.max(0, BASE_MONTHS_REMAINING - elapsedMonths);
 
-  // Làm tròn lên đến đơn vị đồng.
   const monthlyTarget = remainingMonths > 0 ? Math.ceil(remainingAmount / remainingMonths) : 0;
-  // Mục tiêu mỗi ngày = mục tiêu tháng / số ngày thực tế của tháng.
+
   const daysInCurrentMonth = getDaysInMonth(currentYear, currentMonth);
 
   const dailyTarget = daysInCurrentMonth > 0 ? Math.ceil(monthlyTarget / daysInCurrentMonth) : 0;
+
+  // Render ProgressBar.
   const renderSegments = (details) => {
     if (details.length === 0) {
       return <div className="dashboard-progress-segment-empty" />;
@@ -303,28 +361,26 @@ export default function Dashboard() {
     });
   };
 
-  // Khóa sổ tháng trong khung 23:00:00 - 23:59:59
-  // vào ngày cuối cùng của tháng theo giờ Việt Nam.
-  useEffect(() => {
-    if (!dataLoaded) return;
-
-    const checkAndLockDashboardMonth = async () => {
+  // Đồng bộ lịch sử tháng.
+  // Chỉ cập nhật tháng hiện tại nếu bản ghi chưa khóa.
+  // Không bao giờ tính lại tháng cũ từ Daily.
+  const syncMonthlyHistory = (income, expense, summary) => {
+    const syncTask = async () => {
       const now = getVietnamDateTime();
+
+      const nowMonthKey = getMonthKey(now.year, now.month);
+
+      // Chưa đến tháng 12/2026 thì không tạo lịch sử.
+      if (nowMonthKey < HISTORY_START_KEY) {
+        return;
+      }
 
       const isLastDay = now.day === getDaysInMonth(now.year, now.month);
 
-      const isLockWindow = now.hour === 23;
-
-      if (!isLastDay || !isLockWindow) return;
-
-      if (lockInProgress.current) return;
-
-      lockInProgress.current = true;
+      const isLockWindow = isLastDay && now.hour === 23;
 
       try {
-        const monthKey = `${now.year}-${String(now.month).padStart(2, "0")}`;
-        const monthLabel = `Tháng ${String(now.month).padStart(2, "0")}/${now.year}`;
-
+        // Đọc dữ liệu mới nhất trực tiếp từ Supabase.
         const { data: historyRow, error: readError } = await supabase
           .from("finance_tables")
           .select("content")
@@ -335,75 +391,135 @@ export default function Dashboard() {
           throw readError;
         }
 
-        const history = Array.isArray(historyRow?.content) ? historyRow.content : [];
+        const rawHistory = Array.isArray(historyRow?.content) ? historyRow.content : [];
 
-        const alreadyLocked = history.some((record) => record.monthKey === monthKey);
+        let history = rawHistory.map(normalizeHistoryRecord).filter(Boolean);
 
-        if (alreadyLocked) return;
+        // Nếu đã sang tháng mới mà tháng cũ chưa khóa,
+        // chỉ khóa số liệu đã lưu trước đó.
+        // Không lấy Daily để tính lại số liệu tháng cũ.
+        history = history.map((record) => {
+          if (record.monthKey < nowMonthKey && !record.locked) {
+            return {
+              ...record,
+              locked: true,
+            };
+          }
 
-        const snapshot = {
-          monthKey,
-          date: `${String(now.day).padStart(2, "0")}/${String(now.month).padStart(2, "0")}/${now.year}`,
-          month: monthLabel,
-          summary: monthlySummary,
-          income: incomeTotal,
-          expense: -Math.abs(expenseTotal),
-        };
+          return record;
+        });
 
-        const nextHistory = [...history, snapshot]
-          .sort((a, b) => {
-            const [yearA, monthA] = a.monthKey.split("-").map(Number);
-            const [yearB, monthB] = b.monthKey.split("-").map(Number);
+        const currentRecordIndex = history.findIndex((record) => record.monthKey === nowMonthKey);
 
-            return getMonthIndex(yearB, monthB) - getMonthIndex(yearA, monthA);
-          })
-          .slice(0, 13);
+        const monthLabel = getMonthLabel(now.year, now.month);
 
-        const { error: saveError } = await supabase.from("finance_tables").upsert(
-          {
-            id: "dashboard_data",
-            content: nextHistory,
-          },
-          {
-            onConflict: "id",
-          },
-        );
+        if (currentRecordIndex === -1) {
+          // Chỉ tạo bản ghi cho tháng hiện tại.
+          // Không tạo bù các tháng cũ đã thiếu.
+          history.push({
+            monthKey: nowMonthKey,
+            month: monthLabel,
+            income,
+            expense: Math.abs(expense),
+            summary,
+            locked: isLockWindow,
+          });
+        } else {
+          const currentRecord = history[currentRecordIndex];
 
-        if (saveError) {
-          throw saveError;
+          // Bản ghi đã khóa thì tuyệt đối không thay đổi.
+          if (!currentRecord.locked) {
+            history[currentRecordIndex] = {
+              ...currentRecord,
+              month: monthLabel,
+              income,
+              expense: Math.abs(expense),
+              summary,
+              locked: isLockWindow,
+            };
+          }
         }
 
-        console.log(`Đã khóa sổ Dashboard: ${monthLabel}`);
+        // Chỉ giữ lịch sử từ tháng 12/2026 trở đi.
+        const nextHistory = history
+          .filter((record) => record.monthKey >= HISTORY_START_KEY)
+          .sort((a, b) => b.monthKey.localeCompare(a.monthKey))
+          .slice(0, 13);
+
+        // Chỉ ghi khi dữ liệu thực sự thay đổi.
+        // Tránh Realtime tự kích hoạt vòng lặp ghi liên tục.
+        const currentContent = JSON.stringify(rawHistory);
+        const nextContent = JSON.stringify(nextHistory);
+
+        if (currentContent !== nextContent) {
+          const { error: saveError } = await supabase.from("finance_tables").upsert(
+            {
+              id: "dashboard_data",
+              content: nextHistory,
+            },
+            {
+              onConflict: "id",
+            },
+          );
+
+          if (saveError) {
+            throw saveError;
+          }
+
+          console.log(`Đã cập nhật lịch sử Dashboard: ${monthLabel}`);
+        }
+
+        setDashboardHistory(nextHistory);
       } catch (error) {
-        console.error("Lỗi khóa sổ Dashboard:", error);
-      } finally {
-        lockInProgress.current = false;
+        console.error("Lỗi đồng bộ lịch sử Dashboard:", error);
       }
     };
 
-    checkAndLockDashboardMonth();
+    // Xếp hàng để tránh nhiều lần cập nhật chạy đồng thời.
+    historySyncQueue.current = historySyncQueue.current.then(syncTask).catch((error) => {
+      console.error("Lỗi hàng đợi lịch sử Dashboard:", error);
+    });
 
-    const timer = setInterval(checkAndLockDashboardMonth, 30000);
+    return historySyncQueue.current;
+  };
+
+  // Tạo và cập nhật lịch sử trong tháng.
+  // Kiểm tra mỗi 30 giây để tự khóa lúc 23:00 ngày cuối tháng.
+  useEffect(() => {
+    if (!dataLoaded) return;
+
+    if (currentMonthKey < HISTORY_START_KEY) return;
+
+    const sync = () => {
+      syncMonthlyHistory(incomeTotal, expenseTotal, monthlySummary);
+    };
+
+    sync();
+
+    const timer = setInterval(sync, 30000);
 
     const handleFocus = () => {
-      checkAndLockDashboardMonth();
+      sync();
     };
 
     const handleVisibilityChange = () => {
       if (document.visibilityState === "visible") {
-        checkAndLockDashboardMonth();
+        sync();
       }
     };
 
     window.addEventListener("focus", handleFocus);
+
     document.addEventListener("visibilitychange", handleVisibilityChange);
 
     return () => {
       clearInterval(timer);
+
       window.removeEventListener("focus", handleFocus);
+
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-  }, [dataLoaded, currentYear, currentMonth, incomeTotal, expenseTotal, monthlySummary]);
+  }, [dataLoaded, currentMonthKey, incomeTotal, expenseTotal, monthlySummary]);
 
   return (
     <div className="dashboard-page">
@@ -418,6 +534,7 @@ export default function Dashboard() {
       </div>
 
       <div className="dashboard-content">
+        {/* HÒA VỐN */}
         <div className="dashboard-break-even-block">
           <div className="dashboard-break-even-title">HÒA VỐN</div>
 
@@ -455,11 +572,13 @@ export default function Dashboard() {
           </div>
         </div>
 
+        {/* THÁNG HIỆN TẠI */}
         <div className="dashboard-month-block">
           <div className="dashboard-month-title">
             THÁNG {String(currentMonth).padStart(2, "0")}/{currentYear}
           </div>
 
+          {/* THU NHẬP */}
           <div className="dashboard-progress-block">
             <button type="button" className="dashboard-progress-button" onClick={() => setOpenIncome((prev) => !prev)}>
               <div className="dashboard-progress-label-row">
@@ -489,7 +608,7 @@ export default function Dashboard() {
                             backgroundColor: item.color,
                           }}
                         />
-                        {item.displayLabel}
+                        {item.key}
                       </span>
 
                       <span>+{formatMoney(item.total)}</span>
@@ -500,6 +619,7 @@ export default function Dashboard() {
             )}
           </div>
 
+          {/* CHI PHÍ */}
           <div className="dashboard-progress-block">
             <button type="button" className="dashboard-progress-button" onClick={() => setOpenExpense((prev) => !prev)}>
               <div className="dashboard-progress-label-row">
@@ -529,7 +649,7 @@ export default function Dashboard() {
                             backgroundColor: item.color,
                           }}
                         />
-                        {item.displayLabel}
+                        {item.key}
                       </span>
 
                       <span>-{formatMoney(item.total)}</span>
@@ -540,6 +660,7 @@ export default function Dashboard() {
             )}
           </div>
 
+          {/* TỔNG KẾT THÁNG HIỆN TẠI */}
           <div className="dashboard-summary-row">
             <span>Tổng kết</span>
 
@@ -549,6 +670,89 @@ export default function Dashboard() {
             </span>
           </div>
         </div>
+
+        {/* TỔNG KẾT MỖI THÁNG */}
+        {dashboardHistory.length > 0 && (
+          <div
+            className="dashboard-history-block"
+            style={{
+              background: "#ffffff",
+              border: "1px solid #e5e7eb",
+              borderRadius: "16px",
+              padding: "8px 16px",
+              marginTop: "16px",
+              marginBottom: "16px",
+              boxSizing: "border-box",
+              boxShadow: "0 1px 3px rgba(0, 0, 0, 0.04)",
+            }}
+          >
+            <div
+              style={{
+                fontSize: "13px",
+                fontWeight: 700,
+                color: "#555",
+                padding: "8px 0 10px",
+                borderBottom: "1px solid #eeeeee",
+              }}
+            >
+              LỊCH SỬ DÒNG TIỀN
+            </div>
+
+            {dashboardHistory
+              .filter((record) => record.monthKey >= HISTORY_START_KEY)
+              .sort((a, b) => b.monthKey.localeCompare(a.monthKey))
+              .map((record) => (
+                <div
+                  key={record.monthKey}
+                  style={{
+                    padding: "12px 0",
+                    borderBottom: "1px dashed #e5e7eb",
+                  }}
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      gap: "10px",
+                      marginBottom: "7px",
+                      fontSize: "14px",
+                      fontWeight: 700,
+                      color: "#444",
+                    }}
+                  >
+                    <span>{record.month}</span>
+
+                    <span
+                      style={{
+                        color: record.summary < 0 ? "#d9534f" : "#28a745",
+                        textAlign: "right",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      {record.summary >= 0 ? "+" : "-"}
+                      {formatMoney(record.summary)}
+                    </span>
+                  </div>
+
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      gap: "10px",
+                      fontSize: "13px",
+                      fontWeight: 600,
+                    }}
+                  >
+                    <span style={{ color: "#28a745" }}>Thu: {formatMoney(record.income)}</span>
+
+                    <span style={{ color: "#d9534f" }}>Chi: {formatMoney(record.expense)}</span>
+                  </div>
+                </div>
+              ))}
+          </div>
+        )}
       </div>
     </div>
   );

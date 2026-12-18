@@ -3,8 +3,41 @@ import "../css/Grid.css";
 import { getCurrentDateFormatted } from "./utils/utils";
 import { EditIcon, TrashIcon } from "./Icons";
 
-export default function CreditCardGrid({ selectedCard, rawData, onEdit, onDelete }) {
+export default function CreditCardGrid({ selectedCard, rawData, allCardsData = {}, onEdit, onDelete }) {
   const currentDate = getCurrentDateFormatted();
+
+  // Tính tổng tất toán của từng thẻ và xếp hạng tăng dần.
+  const priorityCards = Object.entries(allCardsData || {})
+    .filter(([cardId, card]) => card && typeof card === "object")
+    .map(([cardId, card]) => {
+      const limit = Number(card.limit || 0);
+      const available = Number(card.available || 0);
+
+      const debt = limit - available;
+      const settlementFee = Math.max(0, Math.round(debt * 0.08));
+      const totalSettlement = debt + settlementFee;
+
+      return {
+        cardId,
+        debt,
+        settlementFee,
+        totalSettlement,
+      };
+    })
+    .filter((card) => Number.isFinite(card.totalSettlement))
+    .sort((a, b) => {
+      if (a.totalSettlement !== b.totalSettlement) {
+        return a.totalSettlement - b.totalSettlement;
+      }
+
+      return a.cardId.localeCompare(b.cardId);
+    })
+    ;
+
+  // Xác định thứ hạng của thẻ đang chọn.
+  const priorityIndex = priorityCards.findIndex((card) => card.cardId === selectedCard);
+
+  const priorityRank = priorityIndex >= 0 ? priorityIndex + 1 : null;
 
   const calculateDaysLeft = (dueDate) => {
     if (!dueDate) return 0;
@@ -64,57 +97,87 @@ export default function CreditCardGrid({ selectedCard, rawData, onEdit, onDelete
 
   const debt = limit - available;
   const settlementFee = Math.max(0, Math.round(debt * 0.08));
+  const totalSettlement = debt + settlementFee;
 
   return (
     <div className="grid-container">
       <div className="grid-card-box">
-        <div
-          className="grid-header"
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-          }}
-        >
-          <span className="grid-date">{currentDate}</span>
+        
+<div
+  className="grid-header"
+  style={{
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+  }}
+>
+  <div
+    style={{
+      display: "flex",
+      alignItems: "center",
+      gap: "10px",
+      flexWrap: "wrap",
+    }}
+  >
+    <span className="grid-date">{currentDate}</span>
 
-          <div className="grid-actions" style={{ display: "flex", gap: "8px" }}>
-            <button
-              type="button"
-              onClick={handleEditClick}
-              title="Chỉnh sửa thông tin"
-              style={{
-                background: "transparent",
-                border: "none",
-                cursor: "pointer",
-                color: "#3182ce",
-                fontSize: "14px",
-              }}
-            >
-              <EditIcon />
-            </button>
+    {priorityRank && (
+      <span
+        style={{
+          fontSize: "12px",
+          fontWeight: "700",
+          color: priorityRank === 1 ? "#d69e2e" : "#3182ce",
+          whiteSpace: "nowrap",
+        }}
+      >
+        {priorityRank === 1
+          ? "⭐ Ưu tiên tất toán #1"
+          : `Ưu tiên tất toán #${priorityRank}`}
+      </span>
+    )}
+  </div>
 
-            <button
-              type="button"
-              onClick={handleDeleteClick}
-              title="Xóa dữ liệu thẻ"
-              style={{
-                background: "transparent",
-                border: "none",
-                cursor: "pointer",
-                color: "#e53e3e",
-                fontSize: "14px",
-              }}
-            >
-              <TrashIcon />
-            </button>
-          </div>
-        </div>
+  <div className="grid-actions" style={{ display: "flex", gap: "8px" }}>
+    <button
+      type="button"
+      onClick={handleEditClick}
+      title="Chỉnh sửa thông tin"
+      style={{
+        background: "transparent",
+        border: "none",
+        cursor: "pointer",
+        color: "#3182ce",
+        fontSize: "14px",
+      }}
+    >
+      <EditIcon />
+    </button>
+
+    <button
+      type="button"
+      onClick={handleDeleteClick}
+      title="Xóa dữ liệu thẻ"
+      style={{
+        background: "transparent",
+        border: "none",
+        cursor: "pointer",
+        color: "#e53e3e",
+        fontSize: "14px",
+      }}
+    >
+      <TrashIcon />
+    </button>
+  </div>
+</div>
+
 
         <div className="grid-content-list">
+          {/* Thứ hạng ưu tiên tất toán */}
+          
+
           <div className="info-row">
             <span className="info-label">Hạn mức thẻ:</span>
-            <span className="info-value">{limit.toLocaleString("vi-VN")} đ</span>
+            <span className="info-value">{limit.toLocaleString("vi-VN")}</span>
           </div>
 
           <div className="info-row">
@@ -126,27 +189,45 @@ export default function CreditCardGrid({ selectedCard, rawData, onEdit, onDelete
                 fontWeight: "600",
               }}
             >
-              {available.toLocaleString("vi-VN")} đ
+              {available.toLocaleString("vi-VN")}
             </span>
           </div>
 
           <div className="info-row">
             <span className="info-label">Dư nợ:</span>
             <span className="info-value" style={{ color: "#e53e3e", fontWeight: "600" }}>
-              {debt.toLocaleString("vi-VN")} đ
+              {debt.toLocaleString("vi-VN")}
             </span>
           </div>
 
-          <div className="info-row">
-            <span className="info-label">Phí tất toán (8%):</span>
-            <span className="info-value text-red">{settlementFee.toLocaleString("vi-VN")} đ</span>
+          
+
+          {/* Tổng số tiền cần để tất toán */}
+          <div
+            className="info-row"
+            style={{
+              fontWeight: "700",
+              paddingTop: "5px",
+              paddingBottom: "5px",
+            }}
+          >
+            <span className="info-label">Tổng tất toán:</span>
+            <span
+              className="info-value"
+              style={{
+                color: "#e53e3e",
+                fontWeight: "700",
+              }}
+            >
+              {totalSettlement.toLocaleString("vi-VN")}
+            </span>
           </div>
 
           {statement > 0 && (
             <>
               <div className="info-row">
                 <span className="info-label">Sao kê tháng hiện tại:</span>
-                <span className="info-value">{statement.toLocaleString("vi-VN")} đ</span>
+                <span className="info-value">{statement.toLocaleString("vi-VN")}</span>
               </div>
 
               <div className="info-row">
@@ -158,7 +239,7 @@ export default function CreditCardGrid({ selectedCard, rawData, onEdit, onDelete
 
               <div className="info-row">
                 <span className="info-label">Phí đáo:</span>
-                <span className="info-value">{Number(rawData.fee || 0).toLocaleString("vi-VN")} đ</span>
+                <span className="info-value">{Number(rawData.fee || 0).toLocaleString("vi-VN")}</span>
               </div>
 
               <div className="info-row">
@@ -171,19 +252,19 @@ export default function CreditCardGrid({ selectedCard, rawData, onEdit, onDelete
           <div className="info-row">
             <span className="info-label">Số rút:</span>
             <span className="info-value" style={{ color: "#3182ce", fontWeight: "600" }}>
-              {Number(rawData.withdrawal || 0).toLocaleString("vi-VN")} đ
+              {Number(rawData.withdrawal || 0).toLocaleString("vi-VN")}
             </span>
           </div>
 
           <div className="info-row">
             <span className="info-label">Phí rút:</span>
-            <span className="info-value text-red">{Number(rawData.withdrawalFee || 0).toLocaleString("vi-VN")} đ</span>
+            <span className="info-value text-red">{Number(rawData.withdrawalFee || 0).toLocaleString("vi-VN")}</span>
           </div>
 
           {installment > 0 && (
             <div className="info-row">
               <span className="info-label">Trả góp:</span>
-              <span className="info-value">{installment.toLocaleString("vi-VN")} đ</span>
+              <span className="info-value">{installment.toLocaleString("vi-VN")}</span>
             </div>
           )}
 

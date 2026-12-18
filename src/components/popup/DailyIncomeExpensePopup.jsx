@@ -17,7 +17,7 @@ export default function DailyIncomeExpensePopup({ isOpen, onClose, currentDate, 
     'Ăn uống': '',
     'Đậu sạc': '',
     'Đậu gửi': '',
-    'Rửa': '',
+    'Di chuyển': '',
     'Phát sinh': '',
     'Ghi chú': ''
   });

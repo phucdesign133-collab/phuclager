@@ -532,6 +532,7 @@ export default function Finance({ selectedFilter, isPopupOpen, setIsPopupOpen, a
             <CreditCardGrid
               selectedCard={activeCreditCard}
               rawData={creditCardData[activeCreditCard] || null}
+              allCardsData={creditCardData}
               onEdit={() => setIsPopupOpen(true)}
               onDelete={(cardId) => {
                 const updatedCards = {

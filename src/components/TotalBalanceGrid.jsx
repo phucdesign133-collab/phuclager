@@ -1,10 +1,9 @@
-
 import React from "react";
 import "../css/Grid.css";
 
 export default function TotalBalanceGrid({ rawData = [] }) {
-  // Finance đã chịu trách nhiệm giữ tối đa 32 record.
-  // Phần này chỉ sắp xếp ngày mới nhất lên đầu.
+  // Finance giữ tối đa 32 record.
+  // Sắp xếp ngày mới nhất lên đầu.
   const sortedData = [...rawData].sort((a, b) => {
     const [d1, m1, y1] = a.date.split("/").map(Number);
     const [d2, m2, y2] = b.date.split("/").map(Number);
@@ -20,11 +19,20 @@ export default function TotalBalanceGrid({ rawData = [] }) {
       .map((line) => line.trim())
       .filter(Boolean);
 
-    return lines.map((line, index) => (
-      <div key={index} style={{ display: "block" }}>
-        • {line}
+    if (lines.length === 0) return null;
+
+    return (
+      <div className="record-note">
+        <div className="record-note-list">
+          {lines.map((line, index) => (
+            <div key={index} className="record-note-item">
+              <span className="record-note-marker">-</span>
+              <span className="record-note-content">{line}</span>
+            </div>
+          ))}
+        </div>
       </div>
-    ));
+    );
   };
 
   return (
@@ -89,25 +97,10 @@ export default function TotalBalanceGrid({ rawData = [] }) {
                 <div className="grid-row total-row">
                   <span className="label">Tổng số dư:</span>
 
-                  <span className="value total">
-                    {summeVal.toLocaleString("vi-VN")} đ
-                  </span>
+                  <span className="value total">{summeVal.toLocaleString("vi-VN")} đ</span>
                 </div>
 
-                {item.details?.note && (
-                  <div
-                    className="grid-row note-row"
-                    style={{
-                      marginTop: "6px",
-                      fontSize: "13px",
-                      color: "#666",
-                    }}
-                  >
-                    <span className="label">Ghi chú:</span>
-
-                    <span>{renderNote(item.details.note)}</span>
-                  </div>
-                )}
+                {item.details?.note && renderNote(item.details.note)}
               </div>
             </div>
           );

@@ -1,12 +1,12 @@
 {
   "name": "hongphuc",
-  "homepage": "https://phucdesign133-collab.github.io/phucdesign",
+  "homepage": "https://phucdesign133-collab.github.io/phuclager",
   "private": true,
   "version": "0.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build && cp -r public/img dist/img",
+    "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
     "predeploy": "npm run build",

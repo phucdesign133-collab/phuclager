@@ -352,3 +352,46 @@
   gap: 4px;
   z-index: 1;
 }
+/* CSS bổ sung cho phần thu chi mỗi ngày */
+
+/* ==========================================
+   RECORD NOTE - CỤM GHI CHÚ DÙNG CHUNG
+   ========================================== */
+
+.record-note {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 6px 0;
+  padding: 8px 10px;
+  background: #f1f3f5;
+  border-radius: 7px;
+}
+
+.record-note-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  box-sizing: border-box;
+  text-align: left;
+  word-break: break-word;
+  white-space: pre-wrap;
+}
+
+.record-note-item {
+  display: flex;
+  align-items: flex-start;
+  width: 100%;
+  line-height: 1.45;
+}
+
+.record-note-marker {
+  flex-shrink: 0;
+  margin-right: 5px;
+}
+
+.record-note-content {
+  min-width: 0;
+  word-break: break-word;
+  white-space: pre-wrap;
+}

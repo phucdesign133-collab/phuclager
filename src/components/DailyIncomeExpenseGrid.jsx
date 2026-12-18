@@ -1,10 +1,10 @@
+
 import React, { useState } from "react";
-
 import "../css/Grid.css";
-
 import DailyIncomeExpensePopup from "./popup/DailyIncomeExpensePopup";
 
-const DAILY_TARGET = 694000;
+// Mục tiêu thu nhập ròng mỗi ngày.
+const DAILY_TARGET = 700000;
 
 const cleanLabel = (str) =>
   String(str || "")
@@ -52,7 +52,9 @@ const calculateCumulativeBalances = (data) => {
 
   if (!data.length) return balances;
 
-  const validDates = data.map((item) => parseDate(item.date)).filter((date) => !Number.isNaN(date.getTime()));
+  const validDates = data
+    .map((item) => parseDate(item.date))
+    .filter((date) => !Number.isNaN(date.getTime()));
 
   if (!validDates.length) return balances;
 
@@ -64,12 +66,20 @@ const calculateCumulativeBalances = (data) => {
   });
 
   // Xác định ngày đầu và ngày cuối có dữ liệu.
-  const earliest = new Date(Math.min(...validDates.map((date) => date.getTime())));
+  const earliest = new Date(
+    Math.min(...validDates.map((date) => date.getTime()))
+  );
 
-  const latest = new Date(Math.max(...validDates.map((date) => date.getTime())));
+  const latest = new Date(
+    Math.max(...validDates.map((date) => date.getTime()))
+  );
 
   // Bắt đầu tính từ ngày 1 của tháng đầu tiên.
-  let currentDate = new Date(earliest.getFullYear(), earliest.getMonth(), 1);
+  let currentDate = new Date(
+    earliest.getFullYear(),
+    earliest.getMonth(),
+    1
+  );
 
   let previousBalance = 0;
 
@@ -77,8 +87,8 @@ const calculateCumulativeBalances = (data) => {
     const dateKey = formatDateKey(currentDate);
     const isFirstDayOfMonth = currentDate.getDate() === 1;
 
-    // Ngày 1 mỗi tháng: reset hoàn toàn về target mới.
-    // Các ngày còn lại: cộng khoản thiếu từ ngày trước vào target mới.
+    // Ngày 1 mỗi tháng: reset về mục tiêu mới.
+    // Các ngày còn lại: chuyển khoản thiếu từ ngày trước.
     let openingBalance = -DAILY_TARGET;
 
     if (!isFirstDayOfMonth && previousBalance < 0) {
@@ -99,17 +109,17 @@ const calculateCumulativeBalances = (data) => {
 
     balances.set(dateKey, closingBalance);
 
-    // Lưu số dư cuối ngày để tính ngày tiếp theo.
     previousBalance = closingBalance;
-
-    // Chuyển sang ngày kế tiếp.
     currentDate.setDate(currentDate.getDate() + 1);
   }
 
   return balances;
 };
 
-export default function DailyIncomeExpenseGrid({ rawData = [], onUpdateData }) {
+export default function DailyIncomeExpenseGrid({
+  rawData = [],
+  onUpdateData,
+}) {
   const [isPopupOpen, setIsPopupOpen] = useState(false);
   const [selectedDate, setSelectedDate] = useState("");
   const [selectedItemData, setSelectedItemData] = useState(null);
@@ -159,9 +169,11 @@ export default function DailyIncomeExpenseGrid({ rawData = [], onUpdateData }) {
       dayOfWeek: item.dayOfWeek || "Thứ Hai",
       date: item.date,
       income: incomeVal.toLocaleString("vi-VN"),
-      expense: expenseVal === 0 ? "0" : expenseVal.toLocaleString("vi-VN"),
+      expense:
+        expenseVal === 0 ? "0" : expenseVal.toLocaleString("vi-VN"),
       dailyNet,
-      cumulativeBalance: cumulativeBalances.get(item.date) ?? -DAILY_TARGET,
+      cumulativeBalance:
+        cumulativeBalances.get(item.date) ?? -DAILY_TARGET,
       incomeDetails,
       expenseDetails,
     };
@@ -176,86 +188,45 @@ export default function DailyIncomeExpenseGrid({ rawData = [], onUpdateData }) {
     width: "100%",
   };
 
-  const NOTE_BLOCK_STYLE = {
-    display: "flex",
-    flexDirection: "column",
-    alignItems: "flex-start",
-    margin: "4px 0",
-    width: "100%",
-    color: "#555",
-  };
-
-  const LIST_ITEMS_CONTAINER_STYLE = {
-    display: "flex",
-    flexDirection: "column",
-    gap: "2px",
-    textAlign: "left",
-    paddingLeft: "14px",
-    marginTop: "2px",
-    width: "100%",
-    boxSizing: "border-box",
-    wordBreak: "break-word",
-    whiteSpace: "pre-wrap",
-  };
-
+  // Tách ghi chú thu vào và chi ra thành các dòng riêng.
   const extractNoteLines = (val, colorHex) => {
     if (!val) return [];
 
     return String(val)
       .split(/-x/i)
-      .map((l) => l.trim())
+      .map((line) => line.trim())
       .filter(Boolean)
       .map((text) => ({ text, colorHex }));
   };
 
+  // Hiển thị cụm ghi chú, không hiển thị nhãn "Ghi chú".
   const renderCombinedNotes = (incomeDetails, expenseDetails) => {
-    const incomeNoteRaw = Object.entries(incomeDetails || {}).find(([k]) => cleanLabel(k) === "Ghi chú")?.[1];
+    const incomeNoteRaw = Object.entries(incomeDetails || {}).find(
+      ([key]) => cleanLabel(key) === "Ghi chú"
+    )?.[1];
 
-    const expenseNoteRaw = Object.entries(expenseDetails || {}).find(([k]) => cleanLabel(k) === "Ghi chú")?.[1];
+    const expenseNoteRaw = Object.entries(expenseDetails || {}).find(
+      ([key]) => cleanLabel(key) === "Ghi chú"
+    )?.[1];
 
-    const allLines = [...extractNoteLines(incomeNoteRaw, "#28a745"), ...extractNoteLines(expenseNoteRaw, "#d9534f")];
+    const allLines = [
+      ...extractNoteLines(incomeNoteRaw, "#28a745"),
+      ...extractNoteLines(expenseNoteRaw, "#d9534f"),
+    ];
 
     if (allLines.length === 0) return null;
 
     return (
-      <div style={NOTE_BLOCK_STYLE}>
-        <span
-          style={{
-            fontWeight: "500",
-            textAlign: "left",
-          }}
-        >
-          • Ghi chú:
-        </span>
-
-        <div style={LIST_ITEMS_CONTAINER_STYLE}>
+      <div className="record-note">
+        <div className="record-note-list">
           {allLines.map((line, idx) => (
             <div
               key={idx}
-              style={{
-                display: "flex",
-                alignItems: "flex-start",
-                width: "100%",
-                color: line.colorHex,
-              }}
+              className="record-note-item"
+              style={{ color: line.colorHex }}
             >
-              <span
-                style={{
-                  marginRight: "4px",
-                  flexShrink: 0,
-                }}
-              >
-                -
-              </span>
-
-              <span
-                style={{
-                  wordBreak: "break-word",
-                  whiteSpace: "pre-wrap",
-                }}
-              >
-                {line.text}
-              </span>
+              <span className="record-note-marker">-</span>
+              <span className="record-note-content">{line.text}</span>
             </div>
           ))}
         </div>
@@ -269,7 +240,10 @@ export default function DailyIncomeExpenseGrid({ rawData = [], onUpdateData }) {
 
     if (num === 0) return null;
 
-    const formattedVal = type === "expense" ? `-${num.toLocaleString("vi-VN")}` : num.toLocaleString("vi-VN");
+    const formattedVal =
+      type === "expense"
+        ? `-${num.toLocaleString("vi-VN")}`
+        : num.toLocaleString("vi-VN");
 
     return (
       <div
@@ -317,7 +291,12 @@ export default function DailyIncomeExpenseGrid({ rawData = [], onUpdateData }) {
         </div>
       ) : (
         gridData.map((item, index) => (
-          <div key={item.date || index} className="grid-card" onClick={() => handleOpenPopup(item.originalItem)} style={{ cursor: "pointer" }}>
+          <div
+            key={item.date || index}
+            className="grid-card"
+            onClick={() => handleOpenPopup(item.originalItem)}
+            style={{ cursor: "pointer" }}
+          >
             <div
               className="grid-header"
               style={{
@@ -335,7 +314,8 @@ export default function DailyIncomeExpenseGrid({ rawData = [], onUpdateData }) {
                 <span
                   style={{
                     color: "#d9534f",
-                    fontWeight: "700",fontSize:"14px",
+                    fontWeight: "700",
+                    fontSize: "14px",
                     whiteSpace: "nowrap",
                     marginLeft: "auto",
                   }}
@@ -349,14 +329,16 @@ export default function DailyIncomeExpenseGrid({ rawData = [], onUpdateData }) {
               <div className="grid-row-inline">
                 <div className="inline-group">
                   <span className="label">Thu vào:</span>
-
-                  <span className="value text-success">+{item.income}</span>
+                  <span className="value text-success">
+                    +{item.income}
+                  </span>
                 </div>
 
                 <div className="inline-group">
                   <span className="label">Chi ra:</span>
-
-                  <span className="value text-danger">-{item.expense}</span>
+                  <span className="value text-danger">
+                    -{item.expense}
+                  </span>
                 </div>
               </div>
 
@@ -369,19 +351,36 @@ export default function DailyIncomeExpenseGrid({ rawData = [], onUpdateData }) {
                   paddingTop: "6px",
                 }}
               >
-                {Object.entries(item.incomeDetails || {}).map(([key, val]) => {
-                  if (cleanLabel(key) === "Ghi chú") return null;
+                {Object.entries(item.incomeDetails || {}).map(
+                  ([key, val]) => {
+                    if (cleanLabel(key) === "Ghi chú") return null;
 
-                  return renderNormalDetail(key, val, "income", "#28a745");
-                })}
+                    return renderNormalDetail(
+                      key,
+                      val,
+                      "income",
+                      "#28a745"
+                    );
+                  }
+                )}
 
-                {Object.entries(item.expenseDetails || {}).map(([key, val]) => {
-                  if (cleanLabel(key) === "Ghi chú") return null;
+                {Object.entries(item.expenseDetails || {}).map(
+                  ([key, val]) => {
+                    if (cleanLabel(key) === "Ghi chú") return null;
 
-                  return renderNormalDetail(key, val, "expense", "#d9534f");
-                })}
+                    return renderNormalDetail(
+                      key,
+                      val,
+                      "expense",
+                      "#d9534f"
+                    );
+                  }
+                )}
 
-                {renderCombinedNotes(item.incomeDetails, item.expenseDetails)}
+                {renderCombinedNotes(
+                  item.incomeDetails,
+                  item.expenseDetails
+                )}
               </div>
 
               <div
@@ -397,12 +396,18 @@ export default function DailyIncomeExpenseGrid({ rawData = [], onUpdateData }) {
                 <span className="label">Thu nhập trong ngày:</span>
 
                 <span
-                  className={`value total ${item.dailyNet < 0 ? "text-danger" : "text-success"}`}
+                  className={`value total ${
+                    item.dailyNet < 0 ? "text-danger" : "text-success"
+                  }`}
                   style={{
                     color: item.dailyNet < 0 ? "#d9534f" : "#28a745",
                   }}
                 >
-                  <b>{item.dailyNet >= 0 ? `+${item.dailyNet.toLocaleString("vi-VN")}` : item.dailyNet.toLocaleString("vi-VN")}</b>
+                  <b>
+                    {item.dailyNet >= 0
+                      ? `+${item.dailyNet.toLocaleString("vi-VN")}`
+                      : item.dailyNet.toLocaleString("vi-VN")}
+                  </b>
                 </span>
               </div>
             </div>
